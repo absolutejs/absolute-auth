@@ -8,7 +8,7 @@ import {
 	varchar
 } from 'drizzle-orm/pg-core';
 import { type AnyPgDatabase, createNeonDatabase } from '../stores/postgres';
-import type { WebAuthnCredential, WebAuthnCredentialStore } from './types';
+import type { WebAuthnCredential, WebAuthnCredentialUseStore } from './types';
 
 const ID_LENGTH = 255;
 const DEVICE_TYPE_LENGTH = 32;
@@ -60,7 +60,7 @@ export const createNeonWebAuthnCredentialStore = (databaseUrl: string) =>
 	createPostgresWebAuthnCredentialStore(createNeonDatabase(databaseUrl));
 export const createPostgresWebAuthnCredentialStore = <DB extends AnyPgDatabase>(
 	db: DB
-): WebAuthnCredentialStore => ({
+): WebAuthnCredentialUseStore => ({
 	getCredential: async (credentialId) => {
 		const [row] = await db
 			.select()
@@ -77,6 +77,27 @@ export const createPostgresWebAuthnCredentialStore = <DB extends AnyPgDatabase>(
 			.where(eq(webauthnCredentialsTable.user_id, userId));
 
 		return rows.map(toCredential);
+	},
+	recordCredentialUse: async (expected, newCounter, usedAt) => {
+		if (!Number.isSafeInteger(newCounter) || newCounter < expected.counter)
+			return false;
+		const rows = await db
+			.update(webauthnCredentialsTable)
+			.set({ counter: newCounter, last_used_at_ms: usedAt })
+			.where(
+				and(
+					eq(
+						webauthnCredentialsTable.credential_id,
+						expected.credentialId
+					),
+					eq(webauthnCredentialsTable.user_id, expected.userId),
+					eq(webauthnCredentialsTable.public_key, expected.publicKey),
+					eq(webauthnCredentialsTable.counter, expected.counter)
+				)
+			)
+			.returning({ id: webauthnCredentialsTable.credential_id });
+
+		return rows.length === 1;
 	},
 	removeCredential: async (credentialId) => {
 		await db

@@ -33,3 +33,13 @@ export type WebAuthnCredentialStore = {
 	renameCredential?: (credentialId: string, name: string) => Promise<void>;
 	saveCredential: (credential: WebAuthnCredential) => Promise<void>;
 };
+
+// A completed assertion may only advance the credential that was verified.
+// Concurrent revocation must never turn an authentication update into enrolment.
+export type WebAuthnCredentialUseStore = WebAuthnCredentialStore & {
+	recordCredentialUse: (
+		credential: WebAuthnCredential,
+		newCounter: number,
+		usedAt: number
+	) => Promise<boolean>;
+};

@@ -1,4 +1,4 @@
-import type { WebAuthnCredential, WebAuthnCredentialStore } from './types';
+import type { WebAuthnCredential, WebAuthnCredentialUseStore } from './types';
 
 const cloneCredential = (value: WebAuthnCredential): WebAuthnCredential => ({
 	...value,
@@ -6,7 +6,7 @@ const cloneCredential = (value: WebAuthnCredential): WebAuthnCredential => ({
 });
 
 export const createInMemoryWebAuthnCredentialStore =
-	(): WebAuthnCredentialStore => {
+	(): WebAuthnCredentialUseStore => {
 		const credentials = new Map<string, WebAuthnCredential>();
 
 		return {
@@ -19,6 +19,22 @@ export const createInMemoryWebAuthnCredentialStore =
 				[...credentials.values()]
 					.filter((credential) => credential.userId === userId)
 					.map(cloneCredential),
+			recordCredentialUse: async (expected, newCounter, usedAt) => {
+				const current = credentials.get(expected.credentialId);
+				if (
+					!current ||
+					current.userId !== expected.userId ||
+					current.publicKey !== expected.publicKey ||
+					current.counter !== expected.counter ||
+					!Number.isSafeInteger(newCounter) ||
+					newCounter < current.counter
+				)
+					return false;
+				current.counter = newCounter;
+				current.lastUsedAt = usedAt;
+
+				return true;
+			},
 			removeCredential: async (credentialId) => {
 				credentials.delete(credentialId);
 			},

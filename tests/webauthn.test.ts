@@ -308,3 +308,31 @@ describe('WebAuthn server-side ceremony binding', () => {
 		).toBe(HTTP_BAD_REQUEST);
 	});
 });
+
+test('recording a verified credential use preserves renames and respects revocation', async () => {
+	const store = createInMemoryWebAuthnCredentialStore();
+	const expected = {
+		counter: 0,
+		createdAt: 0,
+		credentialId: 'approval-key',
+		publicKey: 'public',
+		userId: 'approver'
+	};
+	await store.saveCredential(expected);
+	await store.renameCredential?.(expected.credentialId, 'renamed');
+	expect(await store.recordCredentialUse(expected, 1, Date.now())).toBe(true);
+	expect(await store.recordCredentialUse(expected, 2, Date.now())).toBe(
+		false
+	);
+	expect((await store.getCredential(expected.credentialId))?.name).toBe(
+		'renamed'
+	);
+	await store.removeCredential(expected.credentialId);
+	expect(
+		await store.recordCredentialUse(
+			{ ...expected, counter: 1 },
+			2,
+			Date.now()
+		)
+	).toBe(false);
+});

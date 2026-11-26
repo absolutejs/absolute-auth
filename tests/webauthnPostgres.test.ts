@@ -15,6 +15,7 @@ const databaseUrl = process.env.AUTH_TEST_DATABASE_URL?.replace(
 	'-pooler.',
 	'.'
 );
+const POSTGRES_TEST_TIMEOUT_MS = 30_000;
 const postgresTest = databaseUrl ? test : test.skip;
 postgresTest(
 	'Postgres passkey records atomically consume and preserve credential ownership',
@@ -101,11 +102,32 @@ postgresTest(
 			expect(
 				(await credentials.getCredential('credential'))?.counter
 			).toBe(6);
+			const expected = { ...original, counter: original.counter + 1 };
+			const nextCounter = expected.counter + 1;
+			const attempts = await Promise.all(
+				connections.map((connection) =>
+					createPostgresWebAuthnCredentialStore(
+						drizzle({ client: connection })
+					).recordCredentialUse(expected, nextCounter, Date.now())
+				)
+			);
+			expect(attempts.filter(Boolean)).toHaveLength(1);
+			await credentials.removeCredential(original.credentialId);
+			expect(
+				await credentials.recordCredentialUse(
+					{ ...original, counter: nextCounter },
+					nextCounter + 1,
+					Date.now()
+				)
+			).toBe(false);
+			expect(
+				await credentials.getCredential(original.credentialId)
+			).toBeUndefined();
 		} finally {
 			await Promise.all(connections.map((sql) => sql.close()));
 			await admin.unsafe(`DROP SCHEMA ${schema} CASCADE`);
 			await admin.close();
 		}
 	},
-	30000
+	POSTGRES_TEST_TIMEOUT_MS
 );
