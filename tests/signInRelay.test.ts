@@ -30,7 +30,8 @@ describe('the signed state', () => {
 		expect(
 			relayDestination(
 				publicCopy,
-				relayState(previewCopy, 'random', PREVIEW)
+				relayState(previewCopy, 'random', PREVIEW),
+				PUBLIC
 			)
 		).toBe(PREVIEW);
 		// A request claiming another address (a spoofed Host) gets a plain state.
@@ -50,7 +51,7 @@ describe('the signed state', () => {
 			expires,
 			signature
 		].join('.');
-		expect(relayDestination(publicCopy, forged, 2_000)).toBeNull();
+		expect(relayDestination(publicCopy, forged, PUBLIC, 2_000)).toBeNull();
 		expect(
 			relayDestination(
 				{
@@ -58,16 +59,18 @@ describe('the signed state', () => {
 					secret: 'another-apps-secret-of-enough-length!!'
 				},
 				state,
+				PUBLIC,
 				2_000
 			)
 		).toBeNull();
 		expect(
-			relayDestination(publicCopy, state, 1_000 + 10 * 60_000 + 1)
+			relayDestination(publicCopy, state, PUBLIC, 1_000 + 10 * 60_000 + 1)
 		).toBeNull();
 		expect(
 			relayDestination(
 				{ ...publicCopy, allowOrigin: () => false },
 				state,
+				PUBLIC,
 				2_000
 			)
 		).toBeNull();
@@ -75,12 +78,33 @@ describe('the signed state', () => {
 			relayDestination(
 				publicCopy,
 				[random, origin, '99999999999999', signature].join('.'),
+				PUBLIC,
 				2_000
 			)
 		).toBeNull();
-		expect(relayDestination(publicCopy, 'plain-state', 2_000)).toBeNull();
+		expect(
+			relayDestination(publicCopy, 'plain-state', PUBLIC, 2_000)
+		).toBeNull();
 		// The copy a state names finishes it itself (no redirect to itself).
-		expect(relayDestination(previewCopy, state, 2_000)).toBeNull();
+		expect(relayDestination(previewCopy, state, PREVIEW, 2_000)).toBeNull();
+	});
+
+	test('one copy answering at two addresses (public domain and alias) forwards between them', () => {
+		// The live site serves both app.example.com and its platform alias.
+		const ALIAS = 'https://app-12345678.example.app';
+		const live: SignInRelay = {
+			...publicCopy,
+			selfOrigin: ALIAS,
+			allowOrigin: (origin) => origin === ALIAS
+		};
+		const state = relayState(live, 'random', ALIAS);
+		expect(state).not.toBe('random');
+		// Back at the public domain: on to the alias, the same copy.
+		expect(relayDestination(live, state, PUBLIC)).toBe(ALIAS);
+		// At the alias: finished there.
+		expect(relayDestination(live, state, ALIAS)).toBeNull();
+		// A sign-in started at the public domain is never relayed.
+		expect(relayState(live, 'random', PUBLIC)).toBe('random');
 	});
 
 	test('a state signed for another app never verifies here, even with the same secret', () => {
@@ -92,10 +116,11 @@ describe('the signed state', () => {
 		expect(
 			relayDestination(
 				{ ...otherApp, selfOrigin: otherApp.publicOrigin },
-				state
+				state,
+				otherApp.publicOrigin
 			)
 		).toBe(PREVIEW);
-		expect(relayDestination(publicCopy, state)).toBeNull();
+		expect(relayDestination(publicCopy, state, PUBLIC)).toBeNull();
 	});
 
 	test('whoever holds the secret still cannot send a code where allowOrigin refuses', () => {
@@ -108,7 +133,7 @@ describe('the signed state', () => {
 		const state = relayState(rogue, 'random', 'https://evil.test');
 		expect(state).not.toBe('random');
 		// The public copy's own allowOrigin refuses it.
-		expect(relayDestination(publicCopy, state)).toBeNull();
+		expect(relayDestination(publicCopy, state, PUBLIC)).toBeNull();
 	});
 
 	test('a relay that could not be safe is refused at setup', () => {
@@ -196,7 +221,9 @@ describe('a sign-in started on a preview', () => {
 			host: new URL(PREVIEW).host,
 			'x-forwarded-proto': 'https'
 		});
-		expect(relayDestination(publicCopy, started.state)).toBe(PREVIEW);
+		expect(relayDestination(publicCopy, started.state, PUBLIC)).toBe(
+			PREVIEW
+		);
 		const query = `?code=provider-code&state=${encodeURIComponent(started.state)}&scope=email`;
 
 		// A stale cookie from an abandoned sign-in on the public address doesn't hold it up.
@@ -250,7 +277,11 @@ describe('the attack the relay must not open', () => {
 				);
 
 				return {
-					destination: relayDestination(publicCopy, attacker.state),
+					destination: relayDestination(
+						publicCopy,
+						attacker.state,
+						PUBLIC
+					),
 					location: victimReturn.headers.get('location'),
 					status: victimReturn.status
 				};
@@ -270,6 +301,6 @@ describe('the attack the relay must not open', () => {
 			host: new URL(OTHER_TENANT).host,
 			'x-forwarded-proto': 'https'
 		});
-		expect(relayDestination(publicCopy, spoofed.state)).toBeNull();
+		expect(relayDestination(publicCopy, spoofed.state, PUBLIC)).toBeNull();
 	});
 });
