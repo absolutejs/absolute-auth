@@ -24,12 +24,21 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
  * (headers only decide whether the copy's own address is signed or not),
  * and the public copy, whose own address is the public one, never signs.
  * A state this app didn't sign, that has expired or been changed, or that
- * names an address `allowOrigin` refuses, is never forwarded.
+ * names an address `allowOrigin` refuses, is never forwarded. The
+ * signature covers the public origin, so a state signed for one app never
+ * verifies at another that happens to share a secret.
+ *
+ * Trust: every copy holding `secret` can sign. Give it only to copies whose
+ * code you trust as you trust production (a preview of a fork must not get
+ * it), as you would the provider's client secret those copies also hold.
  */
 export type SignInRelay = {
-	/** A second check on where a sign-in may be sent (whole origins,
-	 *  `https://host`); every signed address must pass it. Optional. */
-	allowOrigin?: (origin: string) => boolean;
+	/** Where a sign-in may be sent (whole origins, `https://host`), checked
+	 *  by every copy before forwarding: list only addresses this app's own
+	 *  copies answer at. Whoever holds `secret` can sign any address, and a
+	 *  preview's code holds it, so this check (run by the public copy, which
+	 *  runs trusted code) is what bounds where a code can go. */
+	allowOrigin: (origin: string) => boolean;
 	/** How long a relayed sign-in may take. Default 10 minutes. */
 	maxAgeMs?: number;
 	/** The app's public origin, where the provider returns. */
@@ -58,7 +67,7 @@ const fromBase64url = (text: string) => {
 
 const signatureOf = (relay: SignInRelay, payload: string) =>
 	createHmac('sha256', relay.secret)
-		.update(`absolutejs-sign-in-relay:${payload}`)
+		.update(`absolutejs-sign-in-relay:${relay.publicOrigin}:${payload}`)
 		.digest('base64url');
 
 const sameSignature = (left: string, right: string) => {
@@ -82,7 +91,7 @@ const normalizedOrigin = (origin: string) => {
 };
 
 const allowed = (relay: SignInRelay, origin: string) =>
-	relay.allowOrigin?.(origin) ?? true;
+	relay.allowOrigin(origin);
 
 /** Refuses a relay that couldn't be safe, at setup rather than at sign-in. */
 export const assertSignInRelay = (relay: SignInRelay) => {

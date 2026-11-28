@@ -83,6 +83,34 @@ describe('the signed state', () => {
 		expect(relayDestination(previewCopy, state, 2_000)).toBeNull();
 	});
 
+	test('a state signed for another app never verifies here, even with the same secret', () => {
+		const otherApp: SignInRelay = {
+			...previewCopy,
+			publicOrigin: 'https://other-app.example.com'
+		};
+		const state = relayState(otherApp, 'random', PREVIEW);
+		expect(
+			relayDestination(
+				{ ...otherApp, selfOrigin: otherApp.publicOrigin },
+				state
+			)
+		).toBe(PREVIEW);
+		expect(relayDestination(publicCopy, state)).toBeNull();
+	});
+
+	test('whoever holds the secret still cannot send a code where allowOrigin refuses', () => {
+		// A preview's code holds the secret and signs an address of its choosing.
+		const rogue: SignInRelay = {
+			...previewCopy,
+			selfOrigin: 'https://evil.test',
+			allowOrigin: () => true
+		};
+		const state = relayState(rogue, 'random', 'https://evil.test');
+		expect(state).not.toBe('random');
+		// The public copy's own allowOrigin refuses it.
+		expect(relayDestination(publicCopy, state)).toBeNull();
+	});
+
 	test('a relay that could not be safe is refused at setup', () => {
 		expect(() =>
 			assertSignInRelay({ ...publicCopy, secret: 'short' })
