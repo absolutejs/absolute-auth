@@ -5,6 +5,23 @@
 		{
 			"changes": [
 				{
+					"detail": "An OAuth provider returns only to redirect URIs registered in advance, so a sign-in started on a preview of an app (at a new address each time) or an alias of its live site came back to the public address, found none of its cookies, and failed with \"Cookies are missing\". With `signInRelay: { publicOrigin, allowOrigin, secret }`, a sign-in that starts on an address `allowOrigin` accepts carries that address in its OAuth `state`, with an expiry, signed (HMAC-SHA256) with `secret`, which every copy of the app shares. The public callback, finding no sign-in of its own, verifies the signature, the expiry and `allowOrigin` again, and sends the browser on to that address with the same query; the copy there finishes as it would anywhere, its token exchange naming the same public redirect URI it sent. A state this app did not sign, has expired or names an address it no longer allows is never forwarded, so the public address cannot be used to send a sign-in code elsewhere. `auth()` refuses a secret under 32 characters or a `publicOrigin` that is not an origin. Without `signInRelay`, nothing changes.",
+					"kind": "added",
+					"summary": "Signing in works on addresses the provider doesn’t return to, such as previews",
+					"symbols": [
+						"SignInRelay",
+						"AuthConfig",
+						"auth",
+						"getCredentialStatus"
+					]
+				}
+			],
+			"date": "2026-11-28",
+			"version": "0.105.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Record verified passkey use with an atomic credential ownership and counter check in the memory and Postgres stores.",
 					"symbols": [

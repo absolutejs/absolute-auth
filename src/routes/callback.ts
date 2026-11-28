@@ -23,6 +23,7 @@ import {
 	ResolveAuthIntent,
 	RouteString
 } from '../types';
+import { relayDestination, type SignInRelay } from '../signInRelay';
 import { getUserSessionId } from '../utils';
 
 type CallbackProps<UserType> = {
@@ -37,6 +38,8 @@ type CallbackProps<UserType> = {
 	onLinkIdentityConflict?: OnLinkIdentityConflict<UserType>;
 	onLinkConnector?: OnLinkConnector<UserType>;
 	onCallbackError: OnCallbackError;
+	/** Sign-ins started on another allowed address (signInRelay.ts). */
+	signInRelay?: SignInRelay;
 };
 
 // Providers that answer with response_mode=form_post (Apple) POST the code here
@@ -80,7 +83,8 @@ export const callback = <UserType>({
 	onLinkIdentity,
 	onLinkIdentityConflict,
 	onLinkConnector,
-	onCallbackError
+	onCallbackError,
+	signInRelay
 }: CallbackProps<UserType>) =>
 	new Elysia()
 		.use(formPostRelay(callbackRoute))
@@ -121,6 +125,18 @@ export const callback = <UserType>({
 					'auth.oauth.callback',
 					{ 'auth.provider': auth_provider?.value },
 					async () => {
+						/* A sign-in that started on another allowed address
+						 * (a preview) has no cookies here: it finishes there,
+						 * with the same query, if this app signed where. */
+						const finishAt =
+							stored_state?.value === undefined
+								? relayDestination(signInRelay, callback_state)
+								: null;
+						if (finishAt !== null)
+							return redirect(
+								`${finishAt}${callbackRoute}${new URL(request.url).search}`,
+								302
+							);
 						if (
 							stored_state === undefined ||
 							code_verifier === undefined ||
