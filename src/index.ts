@@ -1,3 +1,4 @@
+import { assertSignInRelay } from './signInRelay';
 import { createOAuth2Client } from 'citra';
 import { type AnyElysia, Elysia } from 'elysia';
 import { apiKeysRoutes } from './apikeys/routes';
@@ -114,6 +115,7 @@ const buildAuthApplications = async <UserType>(
 		getUser,
 		providersConfiguration,
 		authorizeRoute,
+		signInRelay,
 		cookieSecure,
 		callbackRoute,
 		profileRoute,
@@ -253,6 +255,7 @@ const buildAuthApplications = async <UserType>(
 		customProviders
 	);
 	const resolvedCookieSecure = resolveCookieSecure(cookieSecure);
+	if (signInRelay) assertSignInRelay(signInRelay);
 
 	// `webhooks` forwards every emitted event; composing it into the audit emitter means
 	// configuring webhooks alone (without `audit`) is enough to turn on event emission.
@@ -458,7 +461,8 @@ const buildAuthApplications = async <UserType>(
 			clientProviders,
 			cookieSecure: resolvedCookieSecure,
 			onAuthorizeError,
-			onAuthorizeSuccess
+			onAuthorizeSuccess,
+			signInRelay
 		}),
 		callback<UserType>({
 			authSessionStore,
@@ -471,7 +475,8 @@ const buildAuthApplications = async <UserType>(
 			onLinkConnector,
 			onLinkIdentity,
 			onLinkIdentityConflict,
-			resolveAuthIntent
+			resolveAuthIntent,
+			signInRelay
 		}),
 		profile<UserType>({
 			authSessionStore,
@@ -649,6 +654,7 @@ export const auth = async <UserType>(configuration: AuthConfig<UserType>) => {
 };
 
 export * from './nativePush';
+export type { SignInRelay } from './signInRelay';
 
 export const createAuthApplications = async <UserType>(
 	configuration: AuthConfig<UserType>

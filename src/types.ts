@@ -1,3 +1,4 @@
+import type { SignInRelay } from './signInRelay';
 import {
 	CredentialsFor,
 	CustomProviderCredentials,
@@ -477,6 +478,11 @@ export type AuthConfig<UserType> = {
 	 *  OPTIONAL peer dep — consumers that leave `tracing` unset never load it. */
 	tracing?: TracingConfig;
 	authorizeRoute?: AuthorizeRoute;
+	/** Let sign-ins start and finish on a copy's own address that the
+	 *  provider doesn't return to (a preview at a new address each time, an
+	 *  alias): its state carries, signed, that copy's own address, and the
+	 *  public callback sends the browser back there. See `SignInRelay`. */
+	signInRelay?: SignInRelay;
 	profileRoute?: RouteString;
 	callbackRoute?: RouteString;
 	refreshRoute?: RouteString;

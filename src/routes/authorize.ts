@@ -16,6 +16,7 @@ import {
 	OnAuthorizeSuccess
 } from '../types';
 import { toSafeLocalPath } from '../redirect';
+import { browserOrigin, relayState, type SignInRelay } from '../signInRelay';
 import { resolveCookieSecure } from '../utils';
 
 type AuthorizeProps = {
@@ -25,6 +26,8 @@ type AuthorizeProps = {
 	bindLinkingToSession?: boolean;
 	onAuthorizeSuccess: OnAuthorizeSuccess;
 	onAuthorizeError: OnAuthorizeError;
+	/** Sign-ins starting on another allowed address (signInRelay.ts). */
+	signInRelay?: SignInRelay;
 };
 
 const parseReferer = (headerReferer: string | undefined) => {
@@ -45,7 +48,8 @@ export const authorize = ({
 	cookieSecure,
 	bindLinkingToSession,
 	onAuthorizeSuccess,
-	onAuthorizeError
+	onAuthorizeError,
+	signInRelay
 }: AuthorizeProps) => {
 	const secure = resolveCookieSecure(cookieSecure);
 
@@ -82,7 +86,8 @@ export const authorize = ({
 			},
 			params: { provider },
 			query: { client, intent },
-			headers
+			headers,
+			request
 		}) => {
 			if (
 				auth_provider === undefined ||
@@ -179,7 +184,13 @@ export const authorize = ({
 				auth_intent.remove();
 			}
 
-			const currentState = generateState();
+			/* On an address the provider doesn't return to (a preview), the
+			 * state also says, signed, where to finish (signInRelay.ts). */
+			const currentState = relayState(
+				signInRelay,
+				generateState(),
+				browserOrigin(request)
+			);
 			state.set({
 				httpOnly: true,
 				maxAge: COOKIE_DURATION,
