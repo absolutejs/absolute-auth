@@ -23,7 +23,11 @@ import {
 	ResolveAuthIntent,
 	RouteString
 } from '../types';
-import { relayDestination, type SignInRelay } from '../signInRelay';
+import {
+	browserOrigin,
+	relayDestination,
+	type SignInRelay
+} from '../signInRelay';
 import { getUserSessionId } from '../utils';
 
 type CallbackProps<UserType> = {
@@ -128,10 +132,12 @@ export const callback = <UserType>({
 						/* A sign-in another copy of this app started (a preview)
 						 * finishes there, with the same query, when its state
 						 * is one this app signed for that copy; a stale cookie
-						 * here doesn't hold it up. Never this copy itself. */
+						 * here doesn't hold it up. Never the address it came
+						 * back to (one copy can answer at two). */
 						const finishAt = relayDestination(
 							signInRelay,
-							callback_state
+							callback_state,
+							browserOrigin(request)
 						);
 						if (finishAt !== null)
 							return redirect(

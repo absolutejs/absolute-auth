@@ -111,22 +111,29 @@ export const assertSignInRelay = (relay: SignInRelay) => {
 /** Where a browser request was made, as the request says. Only ever
  *  compared with `selfOrigin`, never signed or followed. */
 export const browserOrigin = (request: Request) => {
+	const url = new URL(request.url);
 	const host =
-		request.headers.get('x-forwarded-host') ?? request.headers.get('host');
-	if (!host) return null;
+		request.headers.get('x-forwarded-host') ??
+		request.headers.get('host') ??
+		url.host;
 	const protocol =
 		request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() ??
-		new URL(request.url).protocol.replace(':', '');
+		url.protocol.replace(':', '');
 
 	return normalizedOrigin(`${protocol}://${host}`);
 };
-/** Where a returning sign-in should finish instead of here: the copy its
- *  state names, when this app signed it, it hasn't expired, it isn't this
- *  copy or the public address, and the app still allows it; null otherwise
- *  (the return is handled here, as before). */
+/** Where a returning sign-in should finish instead of here: the address
+ *  its state names, when this app signed it, it hasn't expired, it isn't
+ *  the address this return arrived at (`arrivedAt`) or the public one, and
+ *  the app still allows it; null otherwise (the return is handled here, as
+ *  before). One copy can answer at several addresses (the live site at its
+ *  public domain and its platform alias), so "here" is where the return
+ *  came in, not the copy's own address: a header can only choose between
+ *  forwarding to the signed address and finishing here, both safe. */
 export const relayDestination = (
 	relay: SignInRelay | undefined,
 	state: string | undefined,
+	arrivedAt: string | null,
 	now = Date.now()
 ) => {
 	if (!relay || !state) return null;
@@ -139,8 +146,7 @@ export const relayDestination = (
 	if (!/^\d+$/.test(expiresAt) || Number(expiresAt) < now) return null;
 	const origin = fromBase64url(encodedOrigin);
 	if (origin === null || normalizedOrigin(origin) === null) return null;
-	if (origin === relay.publicOrigin || origin === relay.selfOrigin)
-		return null;
+	if (origin === relay.publicOrigin || origin === arrivedAt) return null;
 
 	return allowed(relay, origin) ? origin : null;
 };
