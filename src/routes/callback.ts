@@ -125,13 +125,14 @@ export const callback = <UserType>({
 					'auth.oauth.callback',
 					{ 'auth.provider': auth_provider?.value },
 					async () => {
-						/* A sign-in that started on another allowed address
-						 * (a preview) has no cookies here: it finishes there,
-						 * with the same query, if this app signed where. */
-						const finishAt =
-							stored_state?.value === undefined
-								? relayDestination(signInRelay, callback_state)
-								: null;
+						/* A sign-in another copy of this app started (a preview)
+						 * finishes there, with the same query, when its state
+						 * is one this app signed for that copy; a stale cookie
+						 * here doesn't hold it up. Never this copy itself. */
+						const finishAt = relayDestination(
+							signInRelay,
+							callback_state
+						);
 						if (finishAt !== null)
 							return redirect(
 								`${finishAt}${callbackRoute}${new URL(request.url).search}`,

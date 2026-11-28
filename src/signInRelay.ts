@@ -10,26 +10,36 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
  * whose cookies are on its own address, and the return to the public one
  * found none: "Cookies are missing", and nobody could sign in there.
  *
- * With a relay configured, a sign-in that starts on an allowed address puts
- * that address in its `state`, with an expiry, signed with a secret every
- * copy of the app shares. The public address, finding no sign-in of its
- * own, sends a return whose state it can verify on to that address with
- * the same query; the copy there finishes as it would anywhere (its token
+ * With a relay, a copy whose own address (`selfOrigin`, set by whoever
+ * deploys it, never read from a request) isn't the public one puts that
+ * address in the `state` of a sign-in that starts there, with an expiry,
+ * signed with a secret every copy of the app shares. The public address,
+ * finding a state it can verify, sends the return on to that copy with the
+ * same query, and the copy finishes as it would anywhere (its token
  * exchange names the same public redirect URI it sent, as providers
- * require). Only a state this app signed is ever forwarded, and only to an
- * address the app allows: the public address can't be used to send a
- * sign-in code anywhere else.
+ * require).
+ *
+ * The address signed is always the signing copy's own, so a forwarded
+ * code only ever reaches a copy of this app: a request can't choose it
+ * (headers only decide whether the copy's own address is signed or not),
+ * and the public copy, whose own address is the public one, never signs.
+ * A state this app didn't sign, that has expired or been changed, or that
+ * names an address `allowOrigin` refuses, is never forwarded.
  */
 export type SignInRelay = {
-	/** Other addresses a sign-in may start on and finish at (whole origins,
-	 *  `https://host`), such as previews: `(origin) => /^https:\/\/[0-9a-f-]{36}\.example\.app$/.test(origin)`. */
-	allowOrigin: (origin: string) => boolean;
+	/** A second check on where a sign-in may be sent (whole origins,
+	 *  `https://host`); every signed address must pass it. Optional. */
+	allowOrigin?: (origin: string) => boolean;
 	/** How long a relayed sign-in may take. Default 10 minutes. */
 	maxAgeMs?: number;
 	/** The app's public origin, where the provider returns. */
 	publicOrigin: string;
 	/** A secret every copy of the app shares (32+ characters). */
 	secret: string;
+	/** This copy's own origin, from its deployment (on AbsoluteJS's platform,
+	 *  `ABSOLUTE_ORIGIN`); the public origin for the public copy. Never taken
+	 *  from a request. */
+	selfOrigin: string;
 };
 
 const DEFAULT_MAX_AGE_MS = 10 * 60_000;
@@ -71,6 +81,9 @@ const normalizedOrigin = (origin: string) => {
 	}
 };
 
+const allowed = (relay: SignInRelay, origin: string) =>
+	relay.allowOrigin?.(origin) ?? true;
+
 /** Refuses a relay that couldn't be safe, at setup rather than at sign-in. */
 export const assertSignInRelay = (relay: SignInRelay) => {
 	if (relay.secret.length < MIN_SECRET_LENGTH)
@@ -81,8 +94,13 @@ export const assertSignInRelay = (relay: SignInRelay) => {
 		throw new Error(
 			'signInRelay.publicOrigin must be an origin, like https://app.example.com'
 		);
+	if (normalizedOrigin(relay.selfOrigin) === null)
+		throw new Error(
+			'signInRelay.selfOrigin must be an origin, like https://preview.example.app'
+		);
 };
-/** Where a browser request was made, as the browser saw it. */
+/** Where a browser request was made, as the request says. Only ever
+ *  compared with `selfOrigin`, never signed or followed. */
 export const browserOrigin = (request: Request) => {
 	const host =
 		request.headers.get('x-forwarded-host') ?? request.headers.get('host');
@@ -93,9 +111,10 @@ export const browserOrigin = (request: Request) => {
 
 	return normalizedOrigin(`${protocol}://${host}`);
 };
-/** Where a returning sign-in should finish: the address its state names,
- *  when this app signed it, it hasn't expired and the app still allows it;
- *  null otherwise (the return is handled here, as before). */
+/** Where a returning sign-in should finish instead of here: the copy its
+ *  state names, when this app signed it, it hasn't expired, it isn't this
+ *  copy or the public address, and the app still allows it; null otherwise
+ *  (the return is handled here, as before). */
 export const relayDestination = (
 	relay: SignInRelay | undefined,
 	state: string | undefined,
@@ -111,29 +130,30 @@ export const relayDestination = (
 	if (!/^\d+$/.test(expiresAt) || Number(expiresAt) < now) return null;
 	const origin = fromBase64url(encodedOrigin);
 	if (origin === null || normalizedOrigin(origin) === null) return null;
-	if (origin === relay.publicOrigin || !relay.allowOrigin(origin))
+	if (origin === relay.publicOrigin || origin === relay.selfOrigin)
 		return null;
 
-	return origin;
+	return allowed(relay, origin) ? origin : null;
 };
-/** The state for a sign-in starting at `origin`: the random state alone at
- *  the public address or one not allowed, else signed with where to finish. */
+/** The state for a sign-in: the random state alone, unless this copy isn't
+ *  the public one and the sign-in started at its own address; then also
+ *  that address, signed, to finish at. */
 export const relayState = (
 	relay: SignInRelay | undefined,
 	state: string,
-	origin: string | null,
+	startedAt: string | null,
 	now = Date.now()
 ) => {
 	if (
 		!relay ||
-		origin === null ||
-		origin === relay.publicOrigin ||
-		!relay.allowOrigin(origin)
+		relay.selfOrigin === relay.publicOrigin ||
+		startedAt !== relay.selfOrigin ||
+		!allowed(relay, relay.selfOrigin)
 	)
 		return state;
 	const payload = [
 		state,
-		base64url(origin),
+		base64url(relay.selfOrigin),
 		String(now + (relay.maxAgeMs ?? DEFAULT_MAX_AGE_MS))
 	].join(SEPARATOR);
 
