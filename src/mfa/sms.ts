@@ -28,6 +28,7 @@ import {
 import { hasRecentAuthentication } from './recentAuth';
 
 const DECIMAL_RADIX = 10;
+const MILLISECONDS_IN_A_SECOND = 1000;
 const MASK_VISIBLE_DIGITS = 4;
 const FACTOR_LABEL_MAX_LENGTH = 80;
 const DEFAULT_SMS_LABEL = 'Text message';
@@ -228,6 +229,31 @@ export const maskPhone = (phone: string) => {
 
 	return `${'•'.repeat(maskedLength)}${visible}`;
 };
+const smsSetupFailure = async (
+	error: unknown,
+	store: SmsChallengeStore,
+	userId: string,
+	cooldownMs: number
+) => {
+	if (!(error instanceof SmsChallengeConflictError)) {
+		const mapped = mapVerificationProviderError(error);
+		if (mapped === undefined) throw error;
+
+		return { ...mapped, retryAfterMs: undefined };
+	}
+	const current = await store.getEnrollment(userId);
+	const retryAfterMs = Math.max(
+		1,
+		(current?.smsCodeSentAt ?? Date.now()) + cooldownMs - Date.now()
+	);
+
+	return {
+		message: { error: 'SMS resend cooldown active', retryAfterMs },
+		retryAfterMs,
+		status: 'Too Many Requests' as const
+	};
+};
+
 export const mfaSmsRoutes = <UserType>({
 	authSessionStore,
 	getUserId,
@@ -258,6 +284,7 @@ export const mfaSmsRoutes = <UserType>({
 			},
 			async ({
 				body: { label, phone },
+				set,
 				cookie: { user_session_id },
 				status,
 				store: { session }
@@ -306,10 +333,18 @@ export const mfaSmsRoutes = <UserType>({
 					existing?.smsCodeSentAt !== undefined &&
 					now - existing.smsCodeSentAt < smsResendCooldownMs
 				) {
-					return status(
-						'Too Many Requests',
-						'SMS resend cooldown active'
+					const retryAfterMs = Math.max(
+						1,
+						existing.smsCodeSentAt + smsResendCooldownMs - now
 					);
+					set.headers['Retry-After'] = String(
+						Math.ceil(retryAfterMs / MILLISECONDS_IN_A_SECOND)
+					);
+
+					return status('Too Many Requests', {
+						error: 'SMS resend cooldown active',
+						retryAfterMs
+					});
 				}
 				const base = existing ?? {
 					backupCodeHashes: [],
@@ -355,15 +390,26 @@ export const mfaSmsRoutes = <UserType>({
 						verificationProvider
 					});
 				} catch (error) {
-					const mapped = mapVerificationProviderError(error);
-					if (mapped === undefined) throw error;
+					const mapped = await smsSetupFailure(
+						error,
+						mfaStore,
+						userId,
+						smsResendCooldownMs
+					);
+					if (mapped.retryAfterMs !== undefined)
+						set.headers['Retry-After'] = String(
+							Math.ceil(
+								mapped.retryAfterMs / MILLISECONDS_IN_A_SECOND
+							)
+						);
 
 					return status(mapped.status, mapped.message);
 				}
 
 				return status('OK', {
 					factorId: factor.id,
-					phone: maskPhone(phone)
+					phone: maskPhone(phone),
+					retryAfterMs: smsResendCooldownMs
 				});
 			}
 		)

@@ -179,12 +179,25 @@ describe('SMS MFA enrollment', () => {
 	test('enforces a resend cooldown before calling the provider again', async () => {
 		const mock = createProvider();
 		const { app } = await buildApp({ verificationProvider: mock.provider });
-		expect(
-			(await post(app, '/auth/mfa/sms/setup', { phone: PHONE })).status
-		).toBe(200);
-		expect(
-			(await post(app, '/auth/mfa/sms/setup', { phone: PHONE })).status
-		).toBe(429);
+		const sent = await post(app, '/auth/mfa/sms/setup', { phone: PHONE });
+		expect(sent.status).toBe(200);
+		const setup = await sent.json();
+		expect(setup.retryAfterMs).toBeGreaterThan(0);
+		const rejected = await post(app, '/auth/mfa/sms/setup', {
+			phone: PHONE
+		});
+		expect(rejected.status).toBe(429);
+		const failure = await rejected.json();
+		expect(failure.retryAfterMs).toBeGreaterThan(0);
+		expect(failure.retryAfterMs).toBeLessThanOrEqual(setup.retryAfterMs);
+		expect(Number(rejected.headers.get('Retry-After'))).toBe(
+			Math.ceil(failure.retryAfterMs / 1000)
+		);
+		const verified = await post(app, '/auth/mfa/sms/verify', {
+			code: '123456',
+			factorId: setup.factorId
+		});
+		expect(verified.status).toBe(200);
 		expect(mock.starts).toHaveLength(1);
 	});
 
@@ -198,6 +211,10 @@ describe('SMS MFA enrollment', () => {
 		expect(responses.map(({ status }) => status).sort()).toEqual([
 			200, 429
 		]);
+		const rejected = responses.find((response) => response.status === 429);
+		if (!rejected) throw new Error('Expected a rejected concurrent send');
+		expect((await rejected.json()).retryAfterMs).toBeGreaterThan(0);
+		expect(Number(rejected.headers.get('Retry-After'))).toBeGreaterThan(0);
 		expect(mock.starts).toHaveLength(1);
 	});
 
