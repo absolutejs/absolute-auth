@@ -94,6 +94,9 @@ export type UserSessionId = `${string}-${string}-${string}-${string}-${string}`;
 export type Impersonator = {
 	actorEmail?: string;
 	actorId: string;
+	/** Set when the actor is not a member (`startExternalImpersonation`): the
+	 *  kind of account the app vouched for, such as `admin`. */
+	actorKind?: string;
 	readOnly?: boolean;
 	reason: string;
 	returnToSessionId?: UserSessionId;

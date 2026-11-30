@@ -5,6 +5,23 @@
 		{
 			"changes": [
 				{
+					"detail": "startImpersonation took its actor from the member session in the cookie, so an application whose administrators sign in to a separate account (not a member session) couldn't use it. startExternalImpersonation and changeExternalImpersonationMode take the actor from the application, which vouches for it from its own session (id, kind, email, when it authenticated, when its session ends), under the same policy: a durable audit, a specific reason, a valid mode, at most an hour and never past the actor's own session, recent authentication for anything but ghost, and authorize against current permissions. The stamp carries actorId `kind:id` and actorKind, so it is never mistaken for a member. A member session already in the browser is returned to when the view ends; one that is itself an impersonation is refused.",
+					"kind": "added",
+					"summary": "Administrators outside member sessions can impersonate under the same policy",
+					"symbols": [
+						"startExternalImpersonation",
+						"changeExternalImpersonationMode",
+						"ExternalImpersonationActor",
+						"Impersonator"
+					]
+				}
+			],
+			"date": "2026-11-30",
+			"version": "0.106.0"
+		},
+		{
+			"changes": [
+				{
 					"detail": "Successful SMS enrollment setup returns retryAfterMs. Sequential and concurrent cooldown rejections include retryAfterMs and Retry-After, so clients can show a countdown without guessing or requesting another text. Existing challenge verification and server delivery limits remain enforced.",
 					"kind": "fixed",
 					"summary": "SMS enrollment exposes resend timing for accessible countdowns",
