@@ -5,6 +5,25 @@
 		{
 			"changes": [
 				{
+					"detail": "The passwordless routes are unauthenticated, so anyone could have an app send sign-in links or codes to any address as often as they liked, flooding an inbox and spending the app's sender reputation, and a 6-digit code could be guessed with unlimited tries in its 10 minutes. Sending is now limited by default to 5 an hour per address and 20 an hour per client IP (checked first, so a caller spraying addresses doesn't spend theirs), and OTP verification to 5 wrong codes per address per 15 minutes; a correct code clears the count. A refused request answers 429 with `retryAfterMs` and Retry-After; the window ends on schedule however often the caller retries. Counters use `limits.store`, else auth's `lockout.lockoutStore`, else memory (per process, so pass a durable store when the app runs more than one instance). The client address is `clientIpHeader` when the app names one, else the first `x-forwarded-for` entry, else the socket. `limits: false` turns them off for an app that limits these routes in front of auth.",
+					"kind": "added",
+					"summary": "Passwordless sign-in limits how often links and codes are sent and how many codes can be guessed",
+					"symbols": [
+						"PasswordlessConfig",
+						"PasswordlessLimits",
+						"PasswordlessRateWindow",
+						"DEFAULT_PASSWORDLESS_LIMITS",
+						"passwordlessRoutes",
+						"PasswordlessRouteProps"
+					]
+				}
+			],
+			"date": "2026-12-03",
+			"version": "0.107.0"
+		},
+		{
+			"changes": [
+				{
 					"detail": "startImpersonation took its actor from the member session in the cookie, so an application whose administrators sign in to a separate account (not a member session) couldn't use it. startExternalImpersonation and changeExternalImpersonationMode take the actor from the application, which vouches for it from its own session (id, kind, email, when it authenticated, when its session ends), under the same policy: a durable audit, a specific reason, a valid mode, at most an hour and never past the actor's own session, recent authentication for anything but ghost, and authorize against current permissions. The stamp carries actorId `kind:id` and actorKind, so it is never mistaken for a member. A member session already in the browser is returned to when the view ends; one that is itself an impersonation is refused.",
 					"kind": "added",
 					"summary": "Administrators outside member sessions can impersonate under the same policy",

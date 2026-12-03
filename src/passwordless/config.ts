@@ -1,7 +1,9 @@
 import type { AuditEmitter } from '../audit/config';
 import { MILLISECONDS_IN_A_DAY, MILLISECONDS_IN_A_SECOND } from '../constants';
+import type { LockoutStore } from '../lockout/types';
 import type { AuthSessionStore } from '../session/types';
 import type { RouteString, UserSessionId } from '../types';
+import type { PasswordlessLimits } from './sendLimit';
 import type { PasswordlessTokenStore } from './types';
 
 const SECONDS_IN_TEN_MINUTES = 600;
@@ -39,8 +41,17 @@ export type PasswordlessConfig<UserType> = {
 		email: string
 	) => Promise<UserType | null | undefined> | UserType | null | undefined;
 	passwordlessTokenStore: PasswordlessTokenStore;
+	// Header carrying the client's address when a CDN sets one (e.g. `cf-connecting-ip`). Named
+	// explicitly because any client can send such a header to an app with no CDN in front.
+	// Otherwise the first `x-forwarded-for` entry, then the socket address.
+	clientIpHeader?: string;
 	// Stable per-user key, used only to label the audit event when present.
 	getUserId?: (user: UserType) => string;
+	// Limits on sending (per address and per client IP) and on OTP guesses (per address).
+	// On by default (`DEFAULT_PASSWORDLESS_LIMITS`); a refused request answers 429 with
+	// `retryAfterMs` and Retry-After. `false` turns them off for an app that limits these
+	// routes in front of auth.
+	limits?: PasswordlessLimits | false;
 	magicLinkTokenDurationMs?: number;
 	// Create the user on first passwordless login (signup). When omitted, an unknown email is
 	// rejected at verify.
@@ -61,4 +72,7 @@ export type PasswordlessRouteProps<UserType> = PasswordlessConfig<UserType> & {
 	authSessionStore?: AuthSessionStore<UserType>;
 	cookieSecure?: boolean;
 	emit?: AuditEmitter;
+	// Durable counters already configured for auth (`lockout.lockoutStore`), used for the
+	// limits when `limits.store` isn't given.
+	lockoutStore?: LockoutStore;
 };
