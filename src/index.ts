@@ -1262,6 +1262,11 @@ export {
 	type PasswordlessLimits,
 	type PasswordlessRateWindow
 } from './passwordless/sendLimit';
+export {
+	DEV_INBOX_ENV,
+	type DevInboxMessage,
+	devInboxFile
+} from './passwordless/devInbox';
 export { createInMemoryPasswordlessTokenStore } from './passwordless/inMemoryPasswordlessTokenStore';
 export {
 	createNeonPasswordlessTokenStore,

@@ -12,8 +12,11 @@ import {
 	DEFAULT_OTP_TTL_MS,
 	DEFAULT_PASSWORDLESS_ROUTE,
 	DEFAULT_PASSWORDLESS_SESSION_TTL_MS,
+	type MagicLinkMessage,
+	type PasswordlessOtpMessage,
 	type PasswordlessRouteProps
 } from './config';
+import { deliverToDevInbox, devInboxDirectory } from './devInbox';
 import {
 	createPasswordlessLimiter,
 	type LimitVerdict,
@@ -56,6 +59,18 @@ export const passwordlessRoutes = <UserType>({
 	passwordlessTokenStore,
 	sessionDurationMs = DEFAULT_PASSWORDLESS_SESSION_TTL_MS
 }: PasswordlessRouteProps<UserType>) => {
+	// In a development server with a dev inbox, links and codes go to the inbox, never out.
+	const inbox = devInboxDirectory();
+	const deliverMagicLink =
+		inbox && onSendMagicLink
+			? (message: MagicLinkMessage) =>
+					deliverToDevInbox(inbox, { kind: 'magic-link', ...message })
+			: onSendMagicLink;
+	const deliverOtp =
+		inbox && onSendOtp
+			? (message: PasswordlessOtpMessage) =>
+					deliverToDevInbox(inbox, { kind: 'otp', ...message })
+			: onSendOtp;
 	const limiter =
 		limits === false
 			? undefined
@@ -147,7 +162,7 @@ export const passwordlessRoutes = <UserType>({
 							expiresAt,
 							tokenHash: await hashToken(token)
 						});
-						await onSendMagicLink({
+						await deliverMagicLink?.({
 							email: normalizedEmail,
 							expiresAt,
 							token
@@ -232,7 +247,7 @@ export const passwordlessRoutes = <UserType>({
 								`${normalizedEmail}:${code}`
 							)
 						});
-						await onSendOtp({
+						await deliverOtp?.({
 							code,
 							email: normalizedEmail,
 							expiresAt
