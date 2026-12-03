@@ -1,5 +1,6 @@
 import { readUserAgent } from '../utils';
-import { type Cookie, Elysia, t } from 'elysia';
+import { type Cookie, Elysia, type HTTPHeaders, t } from 'elysia';
+import { MILLISECONDS_IN_A_SECOND } from '../constants';
 import { generateSecureToken, hashToken } from '../crypto';
 import { promoteToSession } from '../session/promote';
 import { sessionStore } from '../session/state';
@@ -13,6 +14,11 @@ import {
 	DEFAULT_PASSWORDLESS_SESSION_TTL_MS,
 	type PasswordlessRouteProps
 } from './config';
+import {
+	createPasswordlessLimiter,
+	type LimitVerdict,
+	readClientIp
+} from './sendLimit';
 
 const DECIMAL_DIGITS = 10;
 
@@ -32,10 +38,13 @@ const generateOtpCode = (length: number) => {
 // mounts this before `protectRoutePlugin` when a `passwordless` block is supplied.
 export const passwordlessRoutes = <UserType>({
 	authSessionStore,
+	clientIpHeader,
 	cookieSecure,
 	emit,
 	getUserByEmail,
 	getUserId,
+	limits,
+	lockoutStore,
 	magicLinkTokenDurationMs = DEFAULT_MAGIC_LINK_TTL_MS,
 	onCreateUser,
 	onPasswordlessLogin,
@@ -47,6 +56,24 @@ export const passwordlessRoutes = <UserType>({
 	passwordlessTokenStore,
 	sessionDurationMs = DEFAULT_PASSWORDLESS_SESSION_TTL_MS
 }: PasswordlessRouteProps<UserType>) => {
+	const limiter =
+		limits === false
+			? undefined
+			: createPasswordlessLimiter(limits, lockoutStore);
+	const refusal = (
+		verdict: Extract<LimitVerdict, { allowed: false }>,
+		headers: HTTPHeaders
+	) => {
+		headers['Retry-After'] = String(
+			Math.ceil(verdict.retryAfterMs / MILLISECONDS_IN_A_SECOND)
+		);
+
+		return {
+			error: 'Too many requests',
+			retryAfterMs: verdict.retryAfterMs
+		};
+	};
+
 	const cookie = t.Cookie({
 		user_session_id: t.Optional(userSessionIdTypebox)
 	});
@@ -92,8 +119,27 @@ export const passwordlessRoutes = <UserType>({
 				.post(
 					`${passwordlessRoute}/magic-link`,
 					{ body: t.Object({ email: t.String() }) },
-					async ({ body: { email }, status }) => {
+					async ({
+						body: { email },
+						request,
+						server,
+						set,
+						status
+					}) => {
 						const normalizedEmail = email.trim().toLowerCase();
+						const verdict = await limiter?.send(
+							normalizedEmail,
+							readClientIp(
+								request,
+								clientIpHeader,
+								server?.requestIP(request)?.address
+							)
+						);
+						if (verdict && !verdict.allowed)
+							return status(
+								'Too Many Requests',
+								refusal(verdict, set.headers)
+							);
 						const token = generateSecureToken();
 						const expiresAt = Date.now() + magicLinkTokenDurationMs;
 						await passwordlessTokenStore.saveToken({
@@ -156,8 +202,27 @@ export const passwordlessRoutes = <UserType>({
 				.post(
 					`${passwordlessRoute}/otp`,
 					{ body: t.Object({ email: t.String() }) },
-					async ({ body: { email }, status }) => {
+					async ({
+						body: { email },
+						request,
+						server,
+						set,
+						status
+					}) => {
 						const normalizedEmail = email.trim().toLowerCase();
+						const verdict = await limiter?.send(
+							normalizedEmail,
+							readClientIp(
+								request,
+								clientIpHeader,
+								server?.requestIP(request)?.address
+							)
+						);
+						if (verdict && !verdict.allowed)
+							return status(
+								'Too Many Requests',
+								refusal(verdict, set.headers)
+							);
 						const code = generateOtpCode(otpLength);
 						const expiresAt = Date.now() + otpDurationMs;
 						await passwordlessTokenStore.saveToken({
@@ -189,10 +254,18 @@ export const passwordlessRoutes = <UserType>({
 						body: { code, email },
 						request,
 						cookie: { user_session_id },
+						set,
 						status,
 						store: { session }
 					}) => {
 						const normalizedEmail = email.trim().toLowerCase();
+						const verdict =
+							await limiter?.otpVerify(normalizedEmail);
+						if (verdict && !verdict.allowed)
+							return status(
+								'Too Many Requests',
+								refusal(verdict, set.headers)
+							);
 						const consumed =
 							await passwordlessTokenStore.consumeToken(
 								await hashToken(`${normalizedEmail}:${code}`)
@@ -203,6 +276,7 @@ export const passwordlessRoutes = <UserType>({
 								'Invalid or expired code'
 							);
 						}
+						await limiter?.otpVerified(normalizedEmail);
 
 						const userSessionId = await completeLogin(
 							consumed.email,

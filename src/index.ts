@@ -509,7 +509,8 @@ const buildAuthApplications = async <UserType>(
 					...passwordless,
 					authSessionStore,
 					cookieSecure: resolvedCookieSecure,
-					emit: auditEmit
+					emit: auditEmit,
+					lockoutStore: lockout?.lockoutStore
 				})
 			: new Elysia(),
 		sessions
@@ -1256,6 +1257,11 @@ export {
 export * from './passwordless/config';
 export * from './passwordless/types';
 export { passwordlessRoutes } from './passwordless/routes';
+export {
+	DEFAULT_PASSWORDLESS_LIMITS,
+	type PasswordlessLimits,
+	type PasswordlessRateWindow
+} from './passwordless/sendLimit';
 export { createInMemoryPasswordlessTokenStore } from './passwordless/inMemoryPasswordlessTokenStore';
 export {
 	createNeonPasswordlessTokenStore,
