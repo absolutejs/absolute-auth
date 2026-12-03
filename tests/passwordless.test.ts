@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
+import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Elysia } from 'elysia';
-import { auth } from '../src/index';
+import { auth, devInboxFile } from '../src/index';
 import { createInMemoryLockoutStore } from '../src/lockout/inMemoryLockoutStore';
 import type { LockoutStore } from '../src/lockout/types';
 import type {
@@ -19,6 +22,8 @@ type TestUser = {
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_TOO_MANY_REQUESTS = 429;
+const PERMISSION_BITS = 0o777;
+const OWNER_READ_WRITE = 0o600;
 
 // Runs `attempt` for 0..count-1 one after another: each limit counts attempts in order.
 const inSequence = <T>(count: number, attempt: (index: number) => Promise<T>) =>
@@ -346,5 +351,79 @@ describe('passwordless limits', () => {
 			Array(25).fill(HTTP_OK)
 		);
 		expect(links).toHaveLength(25);
+	});
+});
+
+describe('passwordless dev inbox', () => {
+	const withInbox = async <T>(
+		env: Record<string, string | undefined>,
+		run: () => Promise<T>
+	) => {
+		const saved = {
+			inbox: process.env.ABSOLUTE_AUTH_DEV_INBOX,
+			nodeEnv: process.env.NODE_ENV
+		};
+		Object.assign(process.env, env);
+		for (const [key, value] of Object.entries(env))
+			if (value === undefined) delete process.env[key];
+		try {
+			return await run();
+		} finally {
+			restore('ABSOLUTE_AUTH_DEV_INBOX', saved.inbox);
+			restore('NODE_ENV', saved.nodeEnv);
+		}
+	};
+	const restore = (key: string, value: string | undefined) => {
+		if (value === undefined) delete process.env[key];
+		else process.env[key] = value;
+	};
+
+	test('links and codes go to the inbox, not the app sender, and sign in', async () => {
+		const directory = mkdtempSync(join(tmpdir(), 'auth-inbox-'));
+		await withInbox(
+			{ ABSOLUTE_AUTH_DEV_INBOX: directory, NODE_ENV: 'development' },
+			async () => {
+				const { app, codes, links } = await buildApp();
+				await post(app, '/auth/passwordless/magic-link', {
+					email: 'Preview@Example.com'
+				});
+				expect(links).toHaveLength(0);
+				const file = devInboxFile(directory, 'preview@example.com');
+				const message = JSON.parse(readFileSync(file, 'utf8'));
+				expect(message.kind).toBe('magic-link');
+				expect(message.email).toBe('preview@example.com');
+				expect(statSync(file).mode & PERMISSION_BITS).toBe(OWNER_READ_WRITE);
+				const verified = await post(
+					app,
+					'/auth/passwordless/magic-link/verify',
+					{ token: message.token }
+				);
+				expect(verified.status).toBe(HTTP_OK);
+				expect(sessionCookie(verified)).toContain('user_session_id=');
+
+				await post(app, '/auth/passwordless/otp', {
+					email: 'preview@example.com'
+				});
+				expect(codes).toHaveLength(0);
+				expect(JSON.parse(readFileSync(file, 'utf8')).kind).toBe('otp');
+			}
+		);
+	});
+
+	test('production ignores the inbox and uses the app sender', async () => {
+		const directory = mkdtempSync(join(tmpdir(), 'auth-inbox-'));
+		await withInbox(
+			{ ABSOLUTE_AUTH_DEV_INBOX: directory, NODE_ENV: 'production' },
+			async () => {
+				const { app, links } = await buildApp();
+				await post(app, '/auth/passwordless/magic-link', {
+					email: 'live@example.com'
+				});
+				expect(links).toHaveLength(1);
+				expect(
+					existsSync(devInboxFile(directory, 'live@example.com'))
+				).toBe(false);
+			}
+		);
 	});
 });
