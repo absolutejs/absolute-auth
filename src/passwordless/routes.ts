@@ -1,11 +1,17 @@
-import { readUserAgent } from '../utils';
+import { readUserAgent, resolveCookieSecure } from '../utils';
+import { createMfaGate } from '../mfa/gate';
 import { type Cookie, Elysia, type HTTPHeaders, t } from 'elysia';
 import { MILLISECONDS_IN_A_SECOND } from '../constants';
 import { generateSecureToken, hashToken } from '../crypto';
 import { promoteToSession } from '../session/promote';
 import { sessionStore } from '../session/state';
 import { userSessionIdTypebox } from '../typebox';
-import type { SessionRecord, UserSessionId } from '../types';
+import type {
+	SessionRecord,
+	UnregisteredSessionRecord,
+	UnregisteredSessionData,
+	UserSessionId
+} from '../types';
 import {
 	DEFAULT_MAGIC_LINK_TTL_MS,
 	DEFAULT_OTP_LENGTH,
@@ -41,6 +47,7 @@ const generateOtpCode = (length: number) => {
 // mounts this before `protectRoutePlugin` when a `passwordless` block is supplied.
 export const passwordlessRoutes = <UserType>({
 	authSessionStore,
+	mfa,
 	clientIpHeader,
 	cookieSecure,
 	emit,
@@ -100,12 +107,41 @@ export const passwordlessRoutes = <UserType>({
 		userSessionCookie: Cookie<UserSessionId | undefined>,
 		session: SessionRecord<UserType>,
 		signInMethod: 'magic_link' | 'otp',
-		request: Request
+		request: Request,
+		unregisteredSession: UnregisteredSessionRecord
 	) => {
 		const existing = await getUserByEmail(email);
 		const user =
 			existing ?? (onCreateUser ? await onCreateUser({ email }) : null);
 		if (!user) return undefined;
+		if (mfa && (await createMfaGate(mfa)(user))) {
+			const id = crypto.randomUUID();
+			const pending: UnregisteredSessionData = {
+				expiresAt: Date.now() + DEFAULT_MAGIC_LINK_TTL_MS,
+				sessionInformation: {
+					mfaSignInMethod: signInMethod,
+					mfaUserAgent: readUserAgent(request) ?? '',
+					mfaUserId: mfa.getUserId(user)
+				}
+			};
+			if (authSessionStore)
+				await authSessionStore.setUnregisteredSession(id, pending);
+			else unregisteredSession[id] = pending;
+			userSessionCookie.set({
+				httpOnly: true,
+				sameSite: 'lax',
+				secure: resolveCookieSecure(cookieSecure),
+				value: id
+			});
+			await emit?.({
+				at: Date.now(),
+				metadata: { signInMethod },
+				type: 'passwordless_mfa_required',
+				userId: mfa.getUserId(user)
+			});
+
+			return 'mfa_required' as const;
+		}
 
 		const userSessionId = await promoteToSession({
 			authSessionStore,
@@ -125,7 +161,7 @@ export const passwordlessRoutes = <UserType>({
 		});
 		await onPasswordlessLogin?.({ user, userSessionId });
 
-		return userSessionId;
+		return 'authenticated' as const;
 	};
 
 	const magicLink = onSendMagicLink
@@ -179,7 +215,7 @@ export const passwordlessRoutes = <UserType>({
 						request,
 						cookie: { user_session_id },
 						status,
-						store: { session }
+						store: { session, unregisteredSession }
 					}) => {
 						const consumed =
 							await passwordlessTokenStore.consumeToken(
@@ -197,7 +233,8 @@ export const passwordlessRoutes = <UserType>({
 							user_session_id,
 							session,
 							'magic_link',
-							request
+							request,
+							unregisteredSession
 						);
 						if (!userSessionId) {
 							return status(
@@ -206,7 +243,7 @@ export const passwordlessRoutes = <UserType>({
 							);
 						}
 
-						return status('OK', { status: 'authenticated' });
+						return status('OK', { status: userSessionId });
 					}
 				)
 		: new Elysia();
@@ -271,7 +308,7 @@ export const passwordlessRoutes = <UserType>({
 						cookie: { user_session_id },
 						set,
 						status,
-						store: { session }
+						store: { session, unregisteredSession }
 					}) => {
 						const normalizedEmail = email.trim().toLowerCase();
 						const verdict =
@@ -298,7 +335,8 @@ export const passwordlessRoutes = <UserType>({
 							user_session_id,
 							session,
 							'otp',
-							request
+							request,
+							unregisteredSession
 						);
 						if (!userSessionId) {
 							return status(
@@ -307,7 +345,7 @@ export const passwordlessRoutes = <UserType>({
 							);
 						}
 
-						return status('OK', { status: 'authenticated' });
+						return status('OK', { status: userSessionId });
 					}
 				)
 		: new Elysia();

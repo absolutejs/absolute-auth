@@ -299,7 +299,7 @@ export const createAuthClient = ({
 			requestMagicLink: (body: { email: string }) =>
 				post<{ ok: true }>(resolvedRoutes.magicLinkRequest, body),
 			verifyMagicLink: (body: { token: string }) =>
-				post<{ status: 'authenticated' }>(
+				post<{ status: 'authenticated' | 'mfa_required' }>(
 					resolvedRoutes.magicLinkVerify,
 					body
 				)

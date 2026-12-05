@@ -46,6 +46,12 @@ export type MfaConfig<UserType> = {
 	) => Promise<UserType | null | undefined> | UserType | null | undefined;
 	backupCodeCount?: number;
 	challengeRoute?: RouteString;
+	/** UI destination for OAuth MFA, with mfa=required and a safe returnUrl. Defaults to /signin. */
+	challengePage?: RouteString;
+	/** Resolve OAuth challenges by the stable getUserId key. auth() defaults to its canonical getUser. */
+	getChallengeUserById?: (
+		id: string
+	) => Promise<UserType | null | undefined> | UserType | null | undefined;
 	// AES-GCM key (base64url) to encrypt the TOTP secret at rest. When omitted the
 	// secret is stored as-is — set it in any real deployment.
 	encryptionKey?: string;

@@ -29,6 +29,7 @@ import { credentialRoutes } from './credentials/routes';
 import { createConfiguredAuthHtmxRoutes } from './htmx/configuredRoutes';
 import { createLockoutGuard } from './lockout/config';
 import { createMfaGate } from './mfa/gate';
+import { composeOAuthMfa } from './mfa/oauth';
 import { pushRoutes } from './nativePush';
 import { mfaRoutes } from './mfa/routes';
 import { oidcProviderRoutes } from './oidc/routes';
@@ -412,10 +413,19 @@ const buildAuthApplications = async <UserType>(
 					audit?.getUserId
 				)
 			: credentialsConfig;
-	const auditedMfa = mfa && auditEmit ? composeMfaAudit(mfa, auditEmit) : mfa;
-	const auditedOnCallbackSuccess = auditEmit
+	const resolvedMfa = mfa
+		? { ...mfa, getChallengeUserById: mfa.getChallengeUserById ?? getUser }
+		: undefined;
+	const auditedMfa =
+		resolvedMfa && auditEmit
+			? composeMfaAudit(resolvedMfa, auditEmit)
+			: resolvedMfa;
+	const primaryCallback = auditEmit
 		? composeCallbackAudit(onCallbackSuccess, auditEmit)
 		: onCallbackSuccess;
+	const auditedOnCallbackSuccess = mfa
+		? composeOAuthMfa(onCallbackSuccess, mfa, auditEmit)
+		: primaryCallback;
 	const auditedOnRevocationSuccess = auditEmit
 		? composeRevocationAudit(onRevocationSuccess, auditEmit)
 		: onRevocationSuccess;
@@ -510,7 +520,8 @@ const buildAuthApplications = async <UserType>(
 					authSessionStore,
 					cookieSecure: resolvedCookieSecure,
 					emit: auditEmit,
-					lockoutStore: lockout?.lockoutStore
+					lockoutStore: lockout?.lockoutStore,
+					mfa: resolvedMfa
 				})
 			: new Elysia(),
 		sessions

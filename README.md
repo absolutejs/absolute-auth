@@ -653,3 +653,28 @@ receives `reauthentication_required`; the client export
 `isRecentAuthenticationRequired(error)` identifies that condition. Session expiry
 is confirmed through the status endpoint before the browser guard redirects,
 so a verification-required response can reach the application's recovery UI.
+
+### OAuth and passwordless MFA enforcement
+
+When `auth({ mfa: ... })` is configured, OAuth login callbacks and passwordless
+magic-link/email-code verification enforce the user's enrolled factors before
+publishing an authenticated session. Pending challenges remain unauthenticated
+for status and protected routes. Google sign-in does not imply that Google
+performed the application's second factor, and no remembered-device exemption
+is introduced.
+
+OAuth redirects to `mfa.challengePage` (default `/signin`) with `mfa=required`
+and a safe `returnUrl`. Render the existing MFA challenge UI at that destination.
+Passwordless verification returns `{ status: 'mfa_required' }` when another factor
+is needed; clients must handle that result instead of assuming authentication.
+Verified connector/identity linking retains its existing session and does not
+start a new login challenge.
+
+OAuth and passwordless challenges bind to `mfa.getUserId(user)`, resolved by
+`mfa.getChallengeUserById` or the canonical `auth.getUser` by default. Applications
+using a different MFA key must supply the corresponding resolver. Successful
+challenge verification rotates the session identifier and preserves OAuth tokens
+and subject. Audit events distinguish `oauth_mfa_required` and
+`passwordless_mfa_required` from completed logins; `mfa_challenge` records completion.
+Existing sessions are not retroactively reauthenticated by a package update:
+applications should revoke affected pre-upgrade sessions under their incident policy.

@@ -43,6 +43,7 @@ export const mfaChallenge = <UserType>({
 	cookieSecure,
 	encryptionKey,
 	getChallengeUser,
+	getChallengeUserById,
 	getUserId,
 	mfaStore,
 	onMfaChallengeError,
@@ -101,7 +102,19 @@ export const mfaChallenge = <UserType>({
 						'No MFA challenge in progress'
 					);
 				}
-				const user = await getChallengeUser(pending.userIdentity ?? {});
+				const boundId = pending.sessionInformation?.mfaUserId;
+				const user =
+					typeof boundId === 'string'
+						? await getChallengeUserById?.(boundId)
+						: await getChallengeUser(pending.userIdentity ?? {});
+				if (
+					typeof boundId === 'string' &&
+					(!user || getUserId(user) !== boundId)
+				)
+					return status(
+						'Unauthorized',
+						'No MFA challenge in progress'
+					);
 				const enrollment = user
 					? await mfaStore.getEnrollment(getUserId(user))
 					: undefined;
@@ -183,9 +196,21 @@ export const mfaChallenge = <UserType>({
 						);
 					}
 
-					const user = await getChallengeUser(
-						pending.userIdentity ?? {}
-					);
+					const boundId = pending.sessionInformation?.mfaUserId;
+					const user =
+						typeof boundId === 'string'
+							? await getChallengeUserById?.(boundId)
+							: await getChallengeUser(
+									pending.userIdentity ?? {}
+								);
+					if (
+						typeof boundId === 'string' &&
+						(!user || getUserId(user) !== boundId)
+					)
+						return status(
+							'Unauthorized',
+							'No MFA challenge in progress'
+						);
 					const enrollment = user
 						? await mfaStore.getEnrollment(getUserId(user))
 						: undefined;
@@ -203,9 +228,22 @@ export const mfaChallenge = <UserType>({
 						delete challengeUnregistered[pendingId];
 						const userSessionId = crypto.randomUUID();
 						challengeSession[userSessionId] = {
+							accessToken: pending.accessToken,
 							authenticatedAt: Date.now(),
 							expiresAt: Date.now() + sessionDurationMs,
-							user
+							oauthSubject: pending.oauthSubject,
+							refreshToken: pending.refreshToken,
+							signInMethod:
+								typeof pending.sessionInformation
+									?.mfaSignInMethod === 'string'
+									? pending.sessionInformation.mfaSignInMethod
+									: undefined,
+							user,
+							userAgent:
+								typeof pending.sessionInformation
+									?.mfaUserAgent === 'string'
+									? pending.sessionInformation.mfaUserAgent
+									: undefined
 						};
 						user_session_id.set({
 							httpOnly: true,

@@ -1,5 +1,5 @@
 {
-	"version": "0.108.0",
+	"version": "0.109.0",
 	"name": "@absolutejs/auth",
 	"description": "An authorization library for absolutejs",
 	"repository": {
@@ -27,7 +27,7 @@
 		"check:package": "bun run typecheck && bun run typecheck:credentials && bun run lint && bun run test && bun run build && bun run check:guide && bun run verify-package && absolute-changelog check",
 		"release": "bun run format && bun run check:package && npm publish",
 		"prepublishOnly": "bun run check:package",
-		"typecheck:credentials": "tsc --project tsconfig.credentials.json",
+		"typecheck:credentials": "bun check --project tsconfig.credentials.json",
 		"check:guide": "bun scripts/checkGuide.ts"
 	},
 	"keywords": [
@@ -80,7 +80,7 @@
 		"typebox": "^1.3.16"
 	},
 	"devDependencies": {
-		"@absolutejs/absolute": "^0.20.0-beta.0",
+		"@absolutejs/absolute": "0.20.0-beta.483",
 		"@absolutejs/changelog": "^0.9.0",
 		"@electric-sql/pglite": "^0.5.16",
 		"@elysia/eden": "2.0.0-rc.0",

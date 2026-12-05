@@ -25,9 +25,11 @@ export type AuditEventType =
 	| 'mfa_challenge_failed'
 	| 'mfa_enrolled'
 	| 'oauth_login'
+	| 'oauth_mfa_required'
 	| 'organization_created'
 	| 'password_reset'
 	| 'passwordless_login'
+	| 'passwordless_mfa_required'
 	| 'register'
 	| 'role_assigned'
 	| 'scim_provision'
@@ -68,9 +70,11 @@ export const AUDIT_EVENT_TYPES: readonly AuditEventType[] = [
 	'mfa_challenge_failed',
 	'mfa_enrolled',
 	'oauth_login',
+	'oauth_mfa_required',
 	'organization_created',
 	'password_reset',
 	'passwordless_login',
+	'passwordless_mfa_required',
 	'register',
 	'role_assigned',
 	'scim_provision',
