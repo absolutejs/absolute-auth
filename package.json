@@ -24,7 +24,7 @@
 		"lint": "absolute eslint",
 		"typecheck": "absolute typecheck",
 		"verify-package": "absolute-manifest verify-package",
-		"check:package": "bun run typecheck && bun run typecheck:credentials && bun run lint && bun run test && bun run build && bun run check:guide && bun run verify-package && absolute-changelog check",
+		"check:package": "bash scripts/check-package.sh",
 		"release": "bun run format && bun run check:package && npm publish",
 		"prepublishOnly": "bun run check:package",
 		"typecheck:credentials": "bun check --project tsconfig.credentials.json",
