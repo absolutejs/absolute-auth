@@ -5,6 +5,28 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Studio test sessions: with `studioTestSession` (the app's own roles plus provisionTestUser), AbsoluteJS Studio can sign its AI in as a test account the person approved, one fixed `studio-ai+<role>@studio-test.invalid` identity per role, so it can check pages behind sign-in. The route is mounted only when NODE_ENV is not production and the dev process has ABSOLUTE_STUDIO_TEST_SESSION_KEY (32+ characters); requests are HMAC-signed, single-use and expire in 60 seconds, extra fields are refused, and the session lasts 30 minutes",
+					"symbols": [
+						"StudioTestRole",
+						"StudioTestSessionConfig",
+						"AuthConfig",
+						"studioTestEmail",
+						"studioTestSessionKey",
+						"studioTestSessionRoutes",
+						"STUDIO_TEST_SESSION_KEY_ENV",
+						"STUDIO_TEST_SIGNATURE_HEADER",
+						"createStudioTestRequest",
+						"signStudioTestRequest"
+					]
+				}
+			],
+			"date": "2026-12-09",
+			"version": "0.110.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Enrolled MFA is enforced for OAuth and passwordless sign-in before an authenticated session is persisted",
 					"symbols": [
@@ -110,7 +132,7 @@
 				{
 					"detail": "An OAuth provider returns only to redirect URIs registered in advance, so a sign-in started on a preview of an app (at a new address each time) or an alias of its live site came back to the public address, found none of its cookies, and failed with \"Cookies are missing\". With `signInRelay: { publicOrigin, selfOrigin, allowOrigin, secret }`, a copy whose own address (`selfOrigin`, from its deployment, never from a request) isn't the public one puts that address in the OAuth `state` of a sign-in that starts there, with an expiry, signed (HMAC-SHA256 over the app's public origin and the state) with `secret`, which every copy of the app shares. Any copy that receives a return whose state it can verify sends the browser on to the copy it names, with the same query, if `allowOrigin` accepts that address; that copy finishes as it would anywhere, its token exchange naming the same public redirect URI it sent. A request cannot choose where a code is sent: the address signed is always the signing copy's own and the public copy never signs, so a spoofed Host or X-Forwarded-Host only decides whether a copy's own address is signed. A state this app did not sign (another app sharing the secret included), that has expired or been changed, or that names the receiving copy or an address `allowOrigin` refuses is never forwarded. Give `secret` only to copies trusted as production is (never a preview of a fork): any holder can sign, and `allowOrigin`, checked by the public copy, is what bounds where a code can go. `auth()` refuses a secret under 32 characters or an origin that is not one. Without `signInRelay`, nothing changes.",
 					"kind": "added",
-					"summary": "Signing in works on addresses the provider doesn\u2019t return to, such as previews",
+					"summary": "Signing in works on addresses the provider doesn’t return to, such as previews",
 					"symbols": [
 						"SignInRelay",
 						"AuthConfig",
@@ -355,7 +377,7 @@
 				{
 					"kind": "breaking",
 					"migration": {
-						"instruction": "Rename Elysia's lifecycle hooks to their `on` names: `.request()` \u2192 `.onRequest()`, `.beforeHandle()` \u2192 `.onBeforeHandle()`, `.afterHandle()` \u2192 `.onAfterHandle()`, `.afterResponse()` \u2192 `.onAfterResponse()`, `.error()` \u2192 `.onError()`, `.parse()` \u2192 `.onParse()`, `.transform()` \u2192 `.onTransform()`.",
+						"instruction": "Rename Elysia's lifecycle hooks to their `on` names: `.request()` → `.onRequest()`, `.beforeHandle()` → `.onBeforeHandle()`, `.afterHandle()` → `.onAfterHandle()`, `.afterResponse()` → `.onAfterResponse()`, `.error()` → `.onError()`, `.parse()` → `.onParse()`, `.transform()` → `.onTransform()`.",
 						"methods": {
 							"owner": {
 								"export": "Elysia",
@@ -663,7 +685,7 @@
 			"changes": [
 				{
 					"kind": "added",
-					"summary": "`trustedOrigins` also accepts a function of the request, so a multi-tenant app can decide per request (for example, allow only the request\u2019s own origin) instead of listing every origin up front.",
+					"summary": "`trustedOrigins` also accepts a function of the request, so a multi-tenant app can decide per request (for example, allow only the request’s own origin) instead of listing every origin up front.",
 					"symbols": [
 						"createAuthApplications",
 						"CredentialsConfig",
@@ -787,7 +809,7 @@
 			"changes": [
 				{
 					"kind": "added",
-					"summary": "Passkey management: `GET`, `PATCH` (rename) and `DELETE` on `/auth/webauthn/credentials` for the signed-in user's own passkeys. Passkeys now have a `name` (webauthn migration 0003): the one passed at registration, or the provider's name from its AAGUID (iCloud Keychain, Google Password Manager, Windows Hello, 1Password\u2026). `hasOtherSignInMethod` can protect the last passkey. The client gains `passkeys.rename`, a working `passkeys.list`, `runPasskeyRegistration(client, { name })` and `runPasskeyAuthentication` for a sign-in button.",
+					"summary": "Passkey management: `GET`, `PATCH` (rename) and `DELETE` on `/auth/webauthn/credentials` for the signed-in user's own passkeys. Passkeys now have a `name` (webauthn migration 0003): the one passed at registration, or the provider's name from its AAGUID (iCloud Keychain, Google Password Manager, Windows Hello, 1Password…). `hasOtherSignInMethod` can protect the last passkey. The client gains `passkeys.rename`, a working `passkeys.list`, `runPasskeyRegistration(client, { name })` and `runPasskeyAuthentication` for a sign-in button.",
 					"symbols": [
 						"AuthClientRoutes",
 						"PasskeySummary",
