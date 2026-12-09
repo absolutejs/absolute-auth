@@ -14,6 +14,7 @@
 // FAPI banking profiles + Microsoft Entra app registrations + Apple Business Connect.
 
 import { MILLISECONDS_IN_A_SECOND } from '../constants';
+import { createEgressGuardedFetch, readBoundedBody } from './egressGuard';
 import { verifyJwt } from './keys';
 import type { ClientAssertionJtiStore, OAuthClient } from './types';
 
@@ -36,17 +37,28 @@ const JWKS_FETCH_TIMEOUT_SECONDS = 5;
 const JWKS_FETCH_TIMEOUT_MS =
 	JWKS_FETCH_TIMEOUT_SECONDS * MILLISECONDS_IN_A_SECOND;
 
+// A client chooses its jwks_uri, so the fetch must not reach this server's own
+// network (link-local metadata, loopback admin ports, private services), follow
+// redirects there, or buffer an unbounded body. Clients with keys on a private
+// host register them inline as `jwks` instead.
+const JWKS_MAX_BYTES = 64 * 1024;
+const guardedJwksFetch = createEgressGuardedFetch({
+	timeoutMs: JWKS_FETCH_TIMEOUT_MS
+});
+
 const fetchJwksUri = async (jwksUri: string) => {
 	const cached = jwksCache.get(jwksUri);
 	if (cached && Date.now() - cached.fetchedAt < JWKS_CACHE_TTL_MS) {
 		return cached.jwks;
 	}
 	try {
-		const response = await fetch(jwksUri, {
-			signal: AbortSignal.timeout(JWKS_FETCH_TIMEOUT_MS)
-		});
-		if (!response.ok) return undefined;
-		const body: unknown = await response.json();
+		const response = await guardedJwksFetch(jwksUri);
+		if (!response.ok) await response.body?.cancel();
+		const bytes = response.ok
+			? await readBoundedBody(response, JWKS_MAX_BYTES)
+			: undefined;
+		if (bytes === undefined) return undefined;
+		const body: unknown = JSON.parse(new TextDecoder().decode(bytes));
 		if (typeof body !== 'object' || body === null) return undefined;
 		const keys: unknown = Reflect.get(body, 'keys');
 		if (!Array.isArray(keys)) return undefined;
