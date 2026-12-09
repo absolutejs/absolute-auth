@@ -25,6 +25,7 @@ import {
 } from './audit/wrap';
 import { createAuthContext } from './authContext';
 import { complianceRoutes } from './compliance/routes';
+import { studioTestSessionRoutes } from './studioTestSession/routes';
 import { credentialRoutes } from './credentials/routes';
 import { createConfiguredAuthHtmxRoutes } from './htmx/configuredRoutes';
 import { createLockoutGuard } from './lockout/config';
@@ -149,6 +150,7 @@ const buildAuthApplications = async <UserType>(
 		portal,
 		authorization,
 		compliance,
+		studioTestSession,
 		webauthn,
 		webhooks,
 		htmx,
@@ -633,6 +635,16 @@ const buildAuthApplications = async <UserType>(
 	// what TypeScript can represent; the routes are live either way.
 	const mountable: AnyElysia = featureRoutes;
 	mountable.use(signInMethodRoutes);
+	// Studio's AI test accounts: never mounted in production or without the
+	// key Studio gives the dev process.
+	if (studioTestSession)
+		mountable.use(
+			studioTestSessionRoutes<UserType>({
+				...studioTestSession,
+				authSessionStore,
+				cookieSecure: resolvedCookieSecure
+			})
+		);
 
 	const authContext = createAuthContext<UserType>({
 		accessTokens: oidcConfig
@@ -916,6 +928,22 @@ export * from './authorization/config';
 export { protectPermissionPlugin } from './authorization/protectPermission';
 export * from './compliance/config';
 export { complianceRoutes } from './compliance/routes';
+export type {
+	StudioTestRole,
+	StudioTestSignIn,
+	StudioTestSessionConfig
+} from './studioTestSession/config';
+export {
+	studioTestEmail,
+	studioTestSessionKey,
+	studioTestSessionRoutes
+} from './studioTestSession/routes';
+export {
+	STUDIO_TEST_SESSION_KEY_ENV,
+	STUDIO_TEST_SIGNATURE_HEADER,
+	createStudioTestRequest,
+	signStudioTestRequest
+} from './studioTestSession/signature';
 export { createAuditRedactor } from './compliance/redaction';
 export { createSecretCipher } from './compliance/cipher';
 export type { SecretCipher } from './compliance/cipher';
