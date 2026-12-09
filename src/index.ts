@@ -1057,6 +1057,7 @@ export {
 } from './apikeys/postgresStores';
 export * from './oidc/config';
 export * from './oidc/clientIdMetadata';
+export * from './oidc/egressGuard';
 export * from './oidc/types';
 export { oidcProviderRoutes } from './oidc/routes';
 export {
