@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "License: production use depends on good standing under any commercial agreement with the Licensor, and the license gains a termination clause with a 30-day cure period"
+				}
+			],
+			"date": "2026-12-09",
+			"version": "0.110.1"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Studio test sessions: with `studioTestSession` (the app's own roles plus provisionTestUser), AbsoluteJS Studio can sign its AI in as a test account the person approved, one fixed `studio-ai+<role>@studio-test.invalid` identity per role, so it can check pages behind sign-in. A role the app signs in with its own session (a `coach_session_id` beside this package's) gives `signIn`, which sets that cookie; other roles get provisionTestUser and a session of this package. The route is mounted only when NODE_ENV is not production and the dev process has ABSOLUTE_STUDIO_TEST_SESSION_KEY (32+ characters); requests are HMAC-signed, single-use and expire in 60 seconds, extra fields are refused, and the session lasts 30 minutes",
 					"symbols": [
