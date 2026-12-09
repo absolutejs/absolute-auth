@@ -246,6 +246,39 @@ default (five minutes); configure `mfa.managementAuthMaxAgeMs` deliberately.
 Production databases must run the `mfa` migration block after upgrading to add
 the atomic SMS challenge identifier.
 
+### Studio test accounts
+
+With `studioTestSession`, AbsoluteJS Studio can sign its AI into the app it is
+building as a test account the person approved, so it can check pages behind
+sign-in. The route exists only in development with a key Studio gives the dev
+process; a deployed app never has it. Each role has one fixed identity,
+`studio-ai+<role>@studio-test.invalid`, and nothing in a request can name a
+real person.
+
+```ts
+studioTestSession: {
+	roles: [
+		{ name: 'athlete', description: 'Sees their own plan' },
+		{
+			name: 'coach',
+			description: 'Reviews athletes',
+			// A role the app signs in with its own session: create the
+			// account and set the app's cookie.
+			signIn: async ({ email, name, setCookie }) => {
+				await upsertTestCoach(db, { email, name });
+				setCookie('coach_session_id', await createCoachSession(db, email));
+			}
+		}
+	],
+	// Roles without signIn get this user and a session of this package.
+	provisionTestUser: ({ email, name }) => upsertTestUser(db, { email, name }),
+	removeTestUsers: ({ emails }) => deleteTestAccounts(db, emails)
+}
+```
+
+Never give a test account a password: it must not be able to sign in through
+the app's own forms.
+
 ### Delegated AI agents
 
 The `agentAuth` block provides a standards-first agent identity layer. It

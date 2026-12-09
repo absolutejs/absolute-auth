@@ -3,6 +3,7 @@ import { createAccountSession } from '../session/promote';
 import { sessionStore } from '../session/state';
 import type { AuthSessionStore } from '../session/types';
 import { userSessionIdTypebox } from '../typebox';
+import { resolveCookieSecure } from '../utils';
 import type { StudioTestSessionConfig } from './config';
 import {
 	STUDIO_TEST_KEY_MIN_LENGTH,
@@ -54,7 +55,6 @@ export const studioTestSessionRoutes = <UserType>({
 	const key = studioTestSessionKey(env);
 	if (!key) return new Elysia();
 	const ledger = createNonceLedger();
-	const roleNames = new Set(roles.map(({ name }) => name));
 
 	return new Elysia().use(sessionStore<UserType>()).post(
 		route,
@@ -74,7 +74,7 @@ export const studioTestSessionRoutes = <UserType>({
 			),
 			cookie: t.Cookie({ user_session_id: t.Optional(userSessionIdTypebox) })
 		},
-		async ({ body, cookie: { user_session_id }, request, status, store }) => {
+		async ({ body, cookie, request, status, store }) => {
 			const current = now();
 			if (
 				!signatureMatches(
@@ -92,7 +92,13 @@ export const studioTestSessionRoutes = <UserType>({
 			if (!ledger.claim(body.nonce, body.expiresAt, current))
 				return status('Unauthorized', 'Request already used');
 
-			if (body.action === 'roles') return status('OK', { roles });
+			if (body.action === 'roles')
+				return status('OK', {
+					roles: roles.map(({ description, name }) => ({
+						...(description === undefined ? {} : { description }),
+						name
+					}))
+				});
 
 			if (body.action === 'remove') {
 				await removeTestUsers?.({
@@ -103,29 +109,43 @@ export const studioTestSessionRoutes = <UserType>({
 			}
 
 			const role = body.role ?? roles[0]?.name;
-			if (role === undefined || !roleNames.has(role))
+			const definition = roles.find(({ name }) => name === role);
+			if (role === undefined || definition === undefined)
 				return status('Bad Request', 'Unknown role');
 			const email = studioTestEmail(role);
-			const user = await provisionTestUser({
-				email,
-				name: `Studio AI (${role})`,
-				role
-			});
-			await createAccountSession({
-				authSessionStore,
-				cookie: user_session_id,
-				cookieSecure,
-				inMemorySession: store.session,
-				sessionDurationMs,
-				signInMethod: 'studio_test',
-				user
-			});
+			const name = `Studio AI (${role})`;
+			const expiresAt = current + sessionDurationMs;
+			if (definition.signIn) {
+				await definition.signIn({
+					email,
+					expiresAt,
+					name,
+					role,
+					setCookie: (cookieName, value) => {
+						cookie[cookieName]?.set({
+							httpOnly: true,
+							maxAge: Math.floor(sessionDurationMs / 1000),
+							path: '/',
+							sameSite: 'lax',
+							secure: resolveCookieSecure(cookieSecure),
+							value
+						});
+					}
+				});
+			} else {
+				const user = await provisionTestUser({ email, name, role });
+				await createAccountSession({
+					authSessionStore,
+					cookie: cookie.user_session_id,
+					cookieSecure,
+					inMemorySession: store.session,
+					sessionDurationMs,
+					signInMethod: 'studio_test',
+					user
+				});
+			}
 
-			return status('OK', {
-				email,
-				expiresAt: current + sessionDurationMs,
-				role
-			});
+			return status('OK', { email, expiresAt, role });
 		}
 	);
 };

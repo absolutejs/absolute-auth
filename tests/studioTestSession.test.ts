@@ -105,6 +105,12 @@ const send = (
 const signed = (action: StudioTestAction, role?: string, key = KEY) =>
 	createStudioTestRequest(key, { action, ...(role === undefined ? {} : { role }) });
 
+const signedPair = (action: StudioTestAction, role?: string) => {
+	const { body, signature } = signed(action, role);
+
+	return [body, signature] as const;
+};
+
 const cookieFrom = (response: Response) =>
 	(response.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
 
@@ -248,5 +254,95 @@ describe('Studio test sessions: attacks (docs/plans/STUDIO_AI_TEST_ACCOUNT_PLAN.
 			})
 		);
 		expect(login.status).not.toBe(200);
+	});
+});
+
+describe('Studio test sessions: a role the app signs in itself', () => {
+	/* Like ~/intent: athletes sign in through this package, coaches through
+	 * the app's own coach_session_id. */
+	const buildIntentLikeApp = async () => {
+		process.env[STUDIO_TEST_SESSION_KEY_ENV] = KEY;
+		process.env.NODE_ENV = 'development';
+		const users = new Map<string, TestUser>();
+		const coaches = new Map<string, string>();
+		const coachSessions = new Map<string, { email: string; expiresAt: number }>();
+		const authInstance = await auth<TestUser>({
+			authSessionStore: createInMemoryAuthSessionStore(),
+			providersConfiguration: {},
+			studioTestSession: {
+				roles: [
+					{ name: 'athlete' },
+					{
+						description: 'Reviews athletes',
+						name: 'coach',
+						signIn: ({ email, expiresAt, name, setCookie }) => {
+							coaches.set(email, name);
+							const token = crypto.randomUUID();
+							coachSessions.set(token, { email, expiresAt });
+							setCookie('coach_session_id', token);
+						}
+					}
+				],
+				provisionTestUser: ({ email, role }) => {
+					const user = users.get(email) ?? { email, role, sub: `user:${email}` };
+					users.set(email, user);
+
+					return user;
+				},
+				removeTestUsers: ({ emails }) => {
+					for (const email of emails) {
+						users.delete(email);
+						coaches.delete(email);
+					}
+				}
+			},
+			getUser: (sub) => [...users.values()].find((user) => user.sub === sub) ?? null
+		});
+		const app = new Elysia()
+			.use(authInstance)
+			.get('/coach', ({ request, status }) => {
+				const token = /(?:^|;\s*)coach_session_id=([^;]+)/u.exec(
+					request.headers.get('cookie') ?? ''
+				)?.[1];
+				const session = typeof token === 'string' ? coachSessions.get(token) : undefined;
+				if (!session || !coaches.has(session.email))
+					return status('Unauthorized', 'Coach sign-in needed');
+
+				return { sees: 'coach dashboard' };
+			});
+
+		return { app, coaches, users };
+	};
+
+	test('the role gets the app\'s own cookie and no session of this package', async () => {
+		const { app, coaches, users } = await buildIntentLikeApp();
+		const response = await send(app, ...signedPair('session', 'coach'));
+		expect(response.status).toBe(200);
+		const cookies = response.headers.getSetCookie();
+		expect(cookies).toHaveLength(1);
+		expect(cookies[0]).toStartWith('coach_session_id=');
+		expect(cookies[0]?.toLowerCase()).toContain('httponly');
+		expect(users.size).toBe(0);
+		expect([...coaches.keys()]).toEqual([studioTestEmail('coach')]);
+
+		const page = await app.handle(
+			new Request('http://localhost/coach', { headers: { cookie: cookieFrom(response) } })
+		);
+		expect(await page.json()).toEqual({ sees: 'coach dashboard' });
+	});
+
+	test('Studio sees the roles without their sign-in code', async () => {
+		const { app } = await buildIntentLikeApp();
+		const response = await send(app, ...signedPair('roles'));
+		expect(await response.json()).toEqual({
+			roles: [{ name: 'athlete' }, { description: 'Reviews athletes', name: 'coach' }]
+		});
+	});
+
+	test('Remove reaches the accounts a role created itself', async () => {
+		const { app, coaches } = await buildIntentLikeApp();
+		await send(app, ...signedPair('session', 'coach'));
+		await send(app, ...signedPair('remove'));
+		expect(coaches.size).toBe(0);
 	});
 });

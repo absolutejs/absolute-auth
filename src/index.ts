@@ -930,6 +930,7 @@ export * from './compliance/config';
 export { complianceRoutes } from './compliance/routes';
 export type {
 	StudioTestRole,
+	StudioTestSignIn,
 	StudioTestSessionConfig
 } from './studioTestSession/config';
 export {
