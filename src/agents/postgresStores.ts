@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import {
 	bigint,
 	customType,
@@ -25,14 +25,17 @@ const ID_LENGTH = 255;
 const NAME_LENGTH = 255;
 const STATUS_LENGTH = 16;
 
-// Drizzle 1.0's built-in JSONB codec is not yet serialized by Bun SQL. This
-// package-owned custom type preserves one portable boundary for Bun SQL,
-// postgres.js, and Neon while `$type<T>()` retains each column's exact shape.
+// A package-owned JSONB type with one portable write boundary for Bun SQL,
+// postgres.js, node-postgres, PGlite, and Neon while `$type<T>()` retains each
+// column's exact shape. The value is sent as a text parameter and cast on the
+// server: since drizzle-orm 1.0.0-rc.5 postgres.js applies its own JSON
+// serializer to parameters the server describes as jsonb, so a pre-stringified
+// value bound straight to a jsonb parameter was stored as a JSON string.
 const portableJsonb = customType<{ data: unknown; driverData: unknown }>({
 	dataType: () => 'jsonb',
 	fromDriver: (value) =>
 		typeof value === 'string' ? JSON.parse(value) : value,
-	toDriver: (value) => JSON.stringify(value)
+	toDriver: (value) => sql`${JSON.stringify(value)}::text::jsonb`
 });
 const bunSqlJsonb = customType<{ data: unknown; driverData: unknown }>({
 	dataType: () => 'jsonb',

@@ -88,7 +88,7 @@ Never copy the session id into `localStorage` or a response body.
 Install, and set `DATABASE_URL` to a real PostgreSQL database:
 
 ```sh
-bun add @absolutejs/auth elysia@2.0.0-beta.6 drizzle-orm@1.0.0-rc.4 @elysia/eden@2.0.0-beta.5
+bun add @absolutejs/auth elysia@2.0.0-beta.6 drizzle-orm@1.0.0-rc.6 @elysia/eden@2.0.0-beta.5
 ```
 
 ### 1. Database client and your users table

@@ -234,7 +234,7 @@ export const createPostgresMfaStore = <DB extends AnyPgDatabase>(
 						eq(table.user_id, userId),
 						backupCodeHash === undefined
 							? undefined
-							: sql`${table.backup_code_hashes} @> ${JSON.stringify([backupCodeHash])}::jsonb`
+							: sql`${table.backup_code_hashes} @> ${JSON.stringify([backupCodeHash])}::text::jsonb`
 					)
 				)
 				.returning({ userId: table.user_id });
@@ -420,8 +420,8 @@ export const createPostgresMfaStore = <DB extends AnyPgDatabase>(
 						eq(table.user_id, enrollment.userId),
 						expected.factors === undefined
 							? isNull(table.mfa_factors)
-							: sql`${table.mfa_factors} = ${JSON.stringify(expected.factors)}::jsonb`,
-						sql`${table.backup_code_hashes} = ${JSON.stringify(expected.backupCodeHashes)}::jsonb`,
+							: sql`${table.mfa_factors} = ${JSON.stringify(expected.factors)}::text::jsonb`,
+						sql`${table.backup_code_hashes} = ${JSON.stringify(expected.backupCodeHashes)}::text::jsonb`,
 						sql`${table.totp_secret_ciphertext} IS NOT DISTINCT FROM ${expected.totpSecretCiphertext ?? null}`,
 						eq(table.totp_verified, expected.totpVerified)
 					)

@@ -10,7 +10,7 @@
 // the schema). If a block ever needs any of those, hand-write that migration entry
 // alongside the auto-generated one.
 
-import { is, SQL } from 'drizzle-orm';
+import { is, SQL, StringChunk } from 'drizzle-orm';
 import {
 	getTableConfig,
 	type PgColumn,
@@ -20,10 +20,13 @@ import {
 // Defaults declared with drizzle's `sql\`...\`` template are `SQL` objects; render them as
 // raw SQL expressions (e.g. `now()`) instead of letting them fall into the generic-object
 // JSON branch, which would emit a `{"queryChunks":[...]}::jsonb` literal.
+//
+// Drizzle 1.0.0-rc.5 made `StringChunk.value` a single string (it was a string
+// array). Reading it as an array silently rendered `DEFAULT ` with nothing after
+// it, so every `defaultNow()` column produced invalid `0001_init` SQL.
 const renderChunk = (chunk: unknown) => {
 	if (chunk === null || typeof chunk !== 'object') return String(chunk);
-	const value = Reflect.get(chunk, 'value');
-	if (Array.isArray(value)) return value.map((part) => String(part)).join('');
+	if (is(chunk, StringChunk)) return chunk.value;
 
 	return '';
 };

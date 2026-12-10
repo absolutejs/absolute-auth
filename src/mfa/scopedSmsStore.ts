@@ -58,7 +58,7 @@ export const createPostgresSmsChallengeStore = async <DB extends AnyPgDatabase>(
 		if (JSON.stringify(expected) === JSON.stringify(next)) return result;
 		const match = and(
 			eq(table.scope_key, key),
-			sql`${table.state} = ${JSON.stringify(expected)}::jsonb`
+			sql`${table.state} = ${JSON.stringify(expected)}::text::jsonb`
 		);
 		let rows: Array<{ key: string }>;
 		if (next === undefined)

@@ -1,5 +1,5 @@
 {
-	"version": "0.110.1",
+	"version": "0.111.0",
 	"name": "@absolutejs/auth",
 	"description": "An authorization library for absolutejs",
 	"repository": {
@@ -48,7 +48,7 @@
 		"svelte": ">=5.56.7 <6",
 		"vue": ">=3.5.40 <4",
 		"@node-saml/node-saml": ">=5.1.0 <6",
-		"drizzle-orm": ">=1.0.0-rc.4 <2"
+		"drizzle-orm": ">=1.0.0-rc.6 <2"
 	},
 	"peerDependenciesMeta": {
 		"@simplewebauthn/server": {
@@ -81,7 +81,7 @@
 	},
 	"devDependencies": {
 		"@absolutejs/absolute": "0.20.0-beta.483",
-		"@absolutejs/changelog": "^0.9.0",
+		"@absolutejs/changelog": "^0.10.0",
 		"@electric-sql/pglite": "^0.5.16",
 		"@elysia/eden": "2.0.0-rc.0",
 		"@eslint/js": "^10.0.1",
@@ -92,7 +92,7 @@
 		"@types/bun": "1.2.9",
 		"@types/react": "^19.0.0",
 		"@typescript-eslint/parser": "^8.57.2",
-		"drizzle-orm": "1.0.0-rc.4",
+		"drizzle-orm": "1.0.0-rc.6",
 		"elysia": "2.0.0-rc.0",
 		"eslint": "^10.1.0",
 		"eslint-plugin-absolute": "0.11.38",
