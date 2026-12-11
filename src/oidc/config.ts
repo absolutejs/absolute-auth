@@ -92,8 +92,9 @@ export type OidcProviderConfig<UserType> = {
 	clientRegistrationTokenStore?: ClientRegistrationTokenStore;
 	clientStore: OAuthClientStore;
 	// IETF Client ID Metadata Documents: resolve an HTTPS URL client_id without
-	// pre-registration. Use createClientIdMetadataResolver with an egress-guarded
-	// fetch. Static clients always win over dynamically resolved metadata.
+	// pre-registration. createClientIdMetadataResolver() refuses non-public
+	// addresses by default. Stored clients always win over resolved metadata;
+	// use resolveOAuthClient to look a client up the same way the routes do.
 	resolveClientIdMetadata?: (
 		clientId: string
 	) => Promise<OAuthClient | undefined>;
@@ -1096,3 +1097,15 @@ export const exchangeBackchannelAuth = async <UserType>({
 
 	return { ...tokenSet, ok: true };
 };
+
+/** Find a client the way the OIDC routes do: a stored (pre- or dynamically
+ *  registered) client first, then a Client ID Metadata Document. */
+export const resolveOAuthClient = async (
+	config: Pick<
+		OidcProviderConfig<unknown>,
+		'clientStore' | 'resolveClientIdMetadata'
+	>,
+	clientId: string
+) =>
+	(await config.clientStore.findClient(clientId)) ??
+	config.resolveClientIdMetadata?.(clientId);

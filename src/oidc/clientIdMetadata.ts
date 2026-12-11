@@ -1,3 +1,8 @@
+import {
+	createEgressGuardedFetch,
+	readBoundedBody,
+	type EgressFetch
+} from './egressGuard';
 import type { OAuthClient } from './types';
 
 export type ClientIdMetadataDocument = {
@@ -39,50 +44,94 @@ export const clientIdMetadataToOAuthClient = (
 	redirectUris: [...document.redirect_uris],
 	scopes: document.scope?.split(' ').filter(Boolean) ?? []
 });
+const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000;
+const DEFAULT_MAX_BYTES = 5 * 1024;
+const DEFAULT_MAX_CACHE_ENTRIES = 1000;
+const DEFAULT_TIMEOUT_MS = 5000;
+
+/** Resolve an HTTPS client_id to its metadata document. Without a `fetch`,
+ *  requests go through createEgressGuardedFetch, which refuses non-public
+ *  addresses; a supplied `fetch` takes over that responsibility. Any failure
+ *  resolves to undefined (unknown client) rather than throwing. */
 export const createClientIdMetadataResolver = ({
-	fetch: fetcher,
+	fetch: fetcher = createEgressGuardedFetch(),
 	allow = async () => true,
-	cacheTtlMs = 5 * 60 * 1000,
-	maxBytes = 5 * 1024,
+	cacheTtlMs = DEFAULT_CACHE_TTL_MS,
+	maxBytes = DEFAULT_MAX_BYTES,
+	maxCacheEntries = DEFAULT_MAX_CACHE_ENTRIES,
+	timeoutMs = DEFAULT_TIMEOUT_MS,
 	now = Date.now
 }: {
-	fetch: (input: string | URL, init?: RequestInit) => Promise<Response>;
+	fetch?: EgressFetch;
 	allow?: (clientId: string) => boolean | Promise<boolean>;
 	cacheTtlMs?: number;
 	maxBytes?: number;
+	maxCacheEntries?: number;
+	timeoutMs?: number;
 	now?: () => number;
-}) => {
+} = {}) => {
 	const cache = new Map<string, { client: OAuthClient; expiresAt: number }>();
+	const remember = (clientId: string, client: OAuthClient) => {
+		cache.delete(clientId);
+		if (cache.size >= maxCacheEntries) {
+			const [oldest] = cache.keys();
+			if (oldest !== undefined) cache.delete(oldest);
+		}
+		cache.set(clientId, { client, expiresAt: now() + cacheTtlMs });
+	};
+	const load = async (clientId: string) => {
+		const response = await fetcher(clientId, {
+			headers: { accept: 'application/json' },
+			redirect: 'error',
+			signal: AbortSignal.timeout(timeoutMs)
+		});
+		if (!response.ok) {
+			await response.body?.cancel();
+
+			return undefined;
+		}
+		const bytes = await readBoundedBody(response, maxBytes);
+		if (bytes === undefined) return undefined;
+		const document: ClientIdMetadataDocument = JSON.parse(
+			new TextDecoder().decode(bytes)
+		);
+		if (validateClientIdMetadataDocument(document, clientId).length > 0)
+			return undefined;
+
+		return clientIdMetadataToOAuthClient(document);
+	};
 
 	return async (clientId: string) => {
-		if (!secureUrl(clientId) || !(await allow(clientId))) return undefined;
+		if (!isClientIdMetadataUrl(clientId) || !(await allow(clientId)))
+			return undefined;
 		const cached = cache.get(clientId);
 		if (cached !== undefined && cached.expiresAt > now())
 			return cached.client;
-		const response = await fetcher(clientId, {
-			headers: { accept: 'application/json' },
-			redirect: 'error'
-		});
-		if (!response.ok) return undefined;
-		const declaredLength = Number(
-			response.headers.get('content-length') ?? '0'
-		);
-		if (declaredLength > maxBytes) return undefined;
-		const bytes = new Uint8Array(await response.arrayBuffer());
-		if (bytes.byteLength > maxBytes) return undefined;
-		let document: ClientIdMetadataDocument;
-		try {
-			document = JSON.parse(new TextDecoder().decode(bytes));
-		} catch {
-			return undefined;
-		}
-		if (validateClientIdMetadataDocument(document, clientId).length > 0)
-			return undefined;
-		const client = clientIdMetadataToOAuthClient(document);
-		cache.set(clientId, { client, expiresAt: now() + cacheTtlMs });
+		const client = await load(clientId).catch(() => undefined);
+		if (client !== undefined) remember(clientId, client);
 
 		return client;
 	};
+};
+/** A client_id URL as the Client ID Metadata Document spec requires: plain
+ *  https with a path, no credentials or fragment, already in canonical form so
+ *  dot segments and alternate spellings cannot name the same document. */
+export const isClientIdMetadataUrl = (clientId: string) => {
+	try {
+		const url = new URL(clientId);
+
+		return (
+			url.protocol === 'https:' &&
+			url.href === clientId &&
+			url.pathname !== '/' &&
+			!url.username &&
+			!url.password &&
+			!url.hash &&
+			!clientId.includes('#')
+		);
+	} catch {
+		return false;
+	}
 };
 
 const validateRedirectUri = (uri: string) => {
@@ -109,7 +158,10 @@ export const validateClientIdMetadataDocument = (
 	const errors: string[] = [];
 	if (document.client_id !== expectedClientId)
 		errors.push('client_id does not match the metadata document URL');
-	if (!secureUrl(document.client_id)) errors.push('client_id must use HTTPS');
+	if (!isClientIdMetadataUrl(document.client_id))
+		errors.push(
+			'client_id must be a canonical https URL with a path and no fragment'
+		);
 	if (
 		!Array.isArray(document.redirect_uris) ||
 		document.redirect_uris.length === 0
