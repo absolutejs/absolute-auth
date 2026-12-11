@@ -11,13 +11,20 @@ const UNCHECKED = /\bunchecked\b/u;
 export type GuideExample = { code: string; file: string; guide: string };
 
 /** Guides whose `ts file=<path>` blocks are compiled (and, in tests, run). */
-export const CHECKED_GUIDES = ['docs/PERSISTENT-CREDENTIALS.md'];
+export const CHECKED_GUIDES = [
+	'docs/IMPERSONATION-ENFORCEMENT.md',
+	'docs/PERSISTENT-CREDENTIALS.md'
+];
 
 /** Package specifiers mapped to source entry points, for running the examples
  * in tests before `dist` exists. The typecheck uses the published `dist` types. */
 export const SOURCE_ENTRY_POINTS: Record<string, string> = {
 	'@absolutejs/auth': join(REPOSITORY_ROOT, 'src/index.ts'),
 	'@absolutejs/auth/bun': join(REPOSITORY_ROOT, 'src/bun.ts'),
+	'@absolutejs/auth/impersonation': join(
+		REPOSITORY_ROOT,
+		'src/impersonation/index.ts'
+	),
 	'@absolutejs/auth/server': join(REPOSITORY_ROOT, 'src/server.ts')
 };
 
