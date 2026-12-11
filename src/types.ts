@@ -577,6 +577,11 @@ export type AuthConfig<UserType> = {
 	 *  (right to access) and `DELETE {complianceRoute}` (right to erasure — runs your delete hook,
 	 *  revokes the user's sessions, clears the cookie). Pair with `audit.redact` for PII redaction. */
 	compliance?: ComplianceConfig<NoInfer<UserType>>;
+	/** Lets AbsoluteJS Studio sign its AI in as a test account the person
+	 *  approved, in development only. See `StudioTestSessionConfig`. */
+	studioTestSession?: import('./studioTestSession/config').StudioTestSessionConfig<
+		NoInfer<UserType>
+	>;
 	/** Passwordless / passkey auth (WebAuthn). When present, mounts the registration ceremony
 	 *  (`{webauthnRoute}/register/options` + `/verify`, adds a passkey to the authenticated caller)
 	 *  and the authentication ceremony (`.../authenticate/options` + `/verify`, passwordless sign-in

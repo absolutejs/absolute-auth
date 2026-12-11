@@ -1,5 +1,5 @@
 {
-	"version": "0.109.0",
+	"version": "0.112.0",
 	"name": "@absolutejs/auth",
 	"description": "An authorization library for absolutejs",
 	"repository": {
@@ -14,10 +14,10 @@
 	"bin": {
 		"absolute-auth": "dist/cli/migrate.js"
 	},
-	"license": "BSL-1.1",
+	"license": "BUSL-1.1",
 	"author": "Alex Kahn",
 	"scripts": {
-		"build": "rm -rf dist && bun build src/bun.ts src/index.ts src/server.ts src/agents/index.ts src/oidc/index.ts src/saml.ts src/webauthn.ts src/htmx/index.ts src/client/index.ts src/client/mobile.ts src/client/react.ts src/client/vue.ts src/client/solid.ts src/client/svelte.ts src/plugins/index.ts src/providers/index.ts src/linkedProviders/index.ts src/vault/index.ts src/manifest.ts --root src --outdir dist --sourcemap --target=bun --external elysia --external react --external vue --external solid-js --external svelte --external @opentelemetry/api --external @simplewebauthn/browser --external @simplewebauthn/server --external @node-saml/node-saml && bun build src/cli/migrate.ts --outdir dist/cli --sourcemap --target=bun --external @neondatabase/serverless --external drizzle-orm && bun build src/fingerprint-client/index.ts --outdir dist/fingerprint-client --sourcemap --target=browser && bun run scripts/emitDeclarations.ts && chmod +x dist/cli/migrate.js && absolute-manifest emit",
+		"build": "rm -rf dist && bun build src/bun.ts src/index.ts src/server.ts src/agents/index.ts src/oidc/index.ts src/saml.ts src/webauthn.ts src/htmx/index.ts src/impersonation/index.ts src/client/index.ts src/client/mobile.ts src/client/react.ts src/client/vue.ts src/client/solid.ts src/client/svelte.ts src/plugins/index.ts src/providers/index.ts src/linkedProviders/index.ts src/vault/index.ts src/manifest.ts --root src --outdir dist --sourcemap --target=bun --external elysia --external react --external vue --external solid-js --external svelte --external @opentelemetry/api --external @simplewebauthn/browser --external @simplewebauthn/server --external @node-saml/node-saml && bun build src/cli/migrate.ts --outdir dist/cli --sourcemap --target=bun --external @neondatabase/serverless --external drizzle-orm && bun build src/fingerprint-client/index.ts --outdir dist/fingerprint-client --sourcemap --target=browser && bun run scripts/emitDeclarations.ts && chmod +x dist/cli/migrate.js && absolute-manifest emit",
 		"config": "absolute config",
 		"test": "bun test",
 		"format": "absolute prettier --write",
@@ -48,7 +48,7 @@
 		"svelte": ">=5.56.7 <6",
 		"vue": ">=3.5.40 <4",
 		"@node-saml/node-saml": ">=5.1.0 <6",
-		"drizzle-orm": ">=1.0.0-rc.4 <2"
+		"drizzle-orm": ">=1.0.0-rc.6 <2"
 	},
 	"peerDependenciesMeta": {
 		"@simplewebauthn/server": {
@@ -81,7 +81,7 @@
 	},
 	"devDependencies": {
 		"@absolutejs/absolute": "0.20.0-beta.483",
-		"@absolutejs/changelog": "^0.9.0",
+		"@absolutejs/changelog": "^0.10.0",
 		"@electric-sql/pglite": "^0.5.16",
 		"@elysia/eden": "2.0.0-rc.0",
 		"@eslint/js": "^10.0.1",
@@ -92,7 +92,7 @@
 		"@types/bun": "1.2.9",
 		"@types/react": "^19.0.0",
 		"@typescript-eslint/parser": "^8.57.2",
-		"drizzle-orm": "1.0.0-rc.4",
+		"drizzle-orm": "1.0.0-rc.6",
 		"elysia": "2.0.0-rc.0",
 		"eslint": "^10.1.0",
 		"eslint-plugin-absolute": "0.11.38",
@@ -153,6 +153,11 @@
 			"import": "./dist/htmx/index.js",
 			"types": "./dist/htmx/index.d.ts",
 			"require": "./dist/htmx/index.js"
+		},
+		"./impersonation": {
+			"import": "./dist/impersonation/index.js",
+			"types": "./dist/impersonation/index.d.ts",
+			"require": "./dist/impersonation/index.js"
 		},
 		"./fingerprint-client": {
 			"import": "./dist/fingerprint-client/index.js",
