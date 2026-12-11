@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "The session has carried a member view's mode (readOnly, suppressSideEffects) since 0.101, but every app wrote its own enforcement. `@absolutejs/auth/impersonation` is that enforcement: `createMemberViewPolicy` decides each request (reads and the view's controls run; ghost refuses writes; sandbox dry-runs only the writes the app admits and refuses the rest; consent withdrawn refuses every write), `memberViewFetch` applies it around an app's fetch in a per-request scope, `createDryRunDatabase` wraps a Drizzle database so a dry run's writes roll back, `sideEffectsSuppressed()` tells emitters to hold back in sandbox, and `stampMemberView` names the acting administrator on audit events. Guide: docs/IMPERSONATION-ENFORCEMENT.md.",
+					"kind": "added",
+					"summary": "Enforcing member-view modes: `@absolutejs/auth/impersonation` (request policy, sandbox rollback database, emitter check, audit stamp)"
+				}
+			],
+			"date": "2026-12-11",
+			"version": "0.112.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "breaking",
 					"migration": {
 						"instruction": "Upgrade drizzle-orm (and drizzle-kit) to 1.0.0-rc.6 alongside this release.",
