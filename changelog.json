@@ -5,6 +5,26 @@
 		{
 			"changes": [
 				{
+					"kind": "security",
+					"summary": "Client ID Metadata Documents and client jwks_uri keys are fetched only from public HTTPS hosts: private, loopback, link-local and cloud-metadata addresses are refused after DNS resolution, the connection is pinned to the checked address, redirects are refused, and bodies are capped while streaming. A client whose jwks_uri is on a private network must register its keys inline as jwks",
+					"symbols": [
+						"createClientIdMetadataResolver"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "createEgressGuardedFetch, isPublicIpAddress and readBoundedBody for fetching URLs a client chose; createClientIdMetadataResolver no longer requires a fetch, defaults to the guarded one, enforces a timeout and a bounded cache, and resolves failures as an unknown client instead of throwing; isClientIdMetadataUrl enforces the canonical https-with-path client_id form; resolveOAuthClient looks a client up the way the OIDC routes do",
+					"symbols": [
+						"resolveOAuthClient"
+					]
+				}
+			],
+			"date": "2026-12-11",
+			"version": "0.113.0"
+		},
+		{
+			"changes": [
+				{
 					"detail": "The session has carried a member view's mode (readOnly, suppressSideEffects) since 0.101, but every app wrote its own enforcement. `@absolutejs/auth/impersonation` is that enforcement: `createMemberViewPolicy` decides each request (reads and the view's controls run; ghost refuses writes; sandbox dry-runs only the writes the app admits and refuses the rest; consent withdrawn refuses every write), `memberViewFetch` applies it around an app's fetch in a per-request scope, `createDryRunDatabase` wraps a Drizzle database so a dry run's writes roll back, `sideEffectsSuppressed()` tells emitters to hold back in sandbox, and `stampMemberView` names the acting administrator on audit events. Guide: docs/IMPERSONATION-ENFORCEMENT.md.",
 					"kind": "added",
 					"summary": "Enforcing member-view modes: `@absolutejs/auth/impersonation` (request policy, sandbox rollback database, emitter check, audit stamp)"
