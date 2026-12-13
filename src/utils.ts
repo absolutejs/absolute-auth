@@ -187,6 +187,41 @@ export const readUserAgent = (request?: Request) =>
 export const resolveCookieSecure = (override?: boolean) =>
 	override ??
 	(process.env.NODE_ENV !== 'development' && process.env.NODE_ENV !== 'test');
+// Agency installations identify a company, while individual installations identify
+// a location. This resolves an installation for an already authenticated owner.
+export const resolveGoHighLevelConnectorAuthorization = async ({
+	providerInstance,
+	tokenResponse
+}: Pick<
+	Parameters<typeof resolveOAuthAuthorization>[0],
+	'providerInstance' | 'tokenResponse'
+>) => {
+	const userType: unknown = Reflect.get(tokenResponse, 'userType');
+	if (
+		userType !== undefined &&
+		userType !== 'Company' &&
+		userType !== 'Location'
+	) {
+		throw new Error('Unknown GoHighLevel installation type');
+	}
+	const subjectKey = userType === 'Company' ? 'companyId' : 'locationId';
+	const subject: unknown = Reflect.get(tokenResponse, subjectKey);
+	if (typeof subject !== 'string' || !subject.trim()) {
+		throw new Error(`GoHighLevel installation is missing ${subjectKey}`);
+	}
+	const authorization = await resolveOAuthAuthorization({
+		authProvider: 'gohighlevel',
+		providerConfiguration: {
+			...providers.gohighlevel,
+			subject: [subjectKey],
+			subjectBySource: { tokenResponse: [subjectKey] }
+		},
+		providerInstance,
+		tokenResponse
+	});
+
+	return { ...authorization, userIdentity: { [subjectKey]: subject } };
+};
 export const resolveOAuthAuthorization = async ({
 	authProvider,
 	providerConfiguration,

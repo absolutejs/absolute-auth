@@ -1339,7 +1339,10 @@ export { createCredentialsApi } from './credentials/api';
 export { createSignoutApi } from './routes/signout';
 
 export { createEncryptedLinkedProviderGrantStore } from './linkedProviders/encryptedStore';
-export { resolveOAuthAuthorization } from './utils';
+export {
+	resolveGoHighLevelConnectorAuthorization,
+	resolveOAuthAuthorization
+} from './utils';
 
 export { createCoordinatedOAuthLinkedProviderCredentialResolver } from './linkedProviders/coordinatedResolver';
 
