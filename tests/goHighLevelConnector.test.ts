@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { providers } from 'citra';
 import { resolveGoHighLevelConnectorAuthorization } from '../src/utils';
 
 const unexpectedRequest = () => {
@@ -53,4 +54,10 @@ test('incomplete location grants cannot become agency grants', async () => {
 			tokenResponse: response
 		})
 	).rejects.toThrow('missing locationId');
+});
+
+test('HighLevel connector opens the account chooser for installed agencies', () => {
+	expect(providers.gohighlevel.authorizationUrl).toBe(
+		'https://marketplace.gohighlevel.com/oauth/chooselocation'
+	);
 });

@@ -5,6 +5,27 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "Provider configuration and resolver declarations now reflect the expanded provider catalog in Citra 0.32.2.",
+					"symbols": [
+						"buildClientProviders",
+						"resolveProviderClientConfiguration"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "Route HighLevel connector grants through the account chooser so members can authorize an existing app installation.",
+					"symbols": [
+						"auth"
+					]
+				}
+			],
+			"date": "2026-12-14",
+			"version": "0.113.2"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Resolve GoHighLevel agency and location connector authorizations using their installation type.",
 					"symbols": [
