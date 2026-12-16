@@ -246,7 +246,9 @@ export const manifest = defineManifest<AuthConfig<unknown>, never>()({
 			description: 'Where live sign-in sessions are kept',
 			known: [
 				'@absolutejs/auth#createNeonAuthSessionStore',
-				'@absolutejs/auth#createInMemoryAuthSessionStore'
+				'@absolutejs/auth#createInMemoryAuthSessionStore',
+				'@absolutejs/auth#createPostgresAuthSessionStore',
+				'@absolutejs/auth#createRedisAuthSessionStore'
 			],
 			required: true
 		},

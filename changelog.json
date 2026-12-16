@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Declare Auth entry points and default environment bindings for Doctor wiring checks."
+				}
+			],
+			"date": "2026-12-16",
+			"version": "0.113.3"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Provider configuration and resolver declarations now reflect the expanded provider catalog in Citra 0.32.2.",
 					"symbols": [
 						"buildClientProviders",

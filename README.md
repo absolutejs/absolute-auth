@@ -14,6 +14,22 @@ typed configurable route applications themselves can call
 `createAuthApplications()` from the root entry point and compose its
 `coreRoutes`, `featureRoutes`, and `authContext` applications independently.
 
+## Check application wiring
+
+With Doctor 0.13 or later, run `bunx @absolutejs/doctor --auth` from the
+consumer project. It inspects direct calls to `auth` from the root or
+`@absolutejs/auth/server` and `createAuthApplications` from the root.
+It checks explicit session and verification adapters against their declared
+contracts. With no explicit session store, review whether the application's
+in-process session state is appropriate. Custom stores require runtime tests.
+
+Doctor checks literal session limits and durations against the manifest.
+When `providersConfiguration` calls the root `providersFromEnv` helper with
+a known selection and the default environment, Doctor can flag missing
+client keys for providers listed in the manifest. Custom credential sources
+remain unverified. A present key does not establish validity. Doctor never
+contacts a provider or starts the app.
+
 ## Overview
 
 Absolute Auth is a TypeScript-based authentication system that provides a comprehensive solution for handling user authentication in web applications. It supports multiple authentication providers and offers features such as authorization, callback handling, token refresh, token revocation, and session management.
