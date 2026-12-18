@@ -84,5 +84,9 @@ export type SSOConnectionStore = {
 	listConnectionsByOrganization: (
 		organizationId: OrganizationId
 	) => Promise<SSOConnection[]>;
+	// Every enabled SAML connection, across organizations. Optional: the
+	// health checks read it to warn before an IdP's signing certificate
+	// expires (`@absolutejs/auth/health`).
+	listSamlConnections?: () => Promise<SamlConnection[]>;
 	saveConnection: (connection: SSOConnection) => Promise<void>;
 };

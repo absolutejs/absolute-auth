@@ -1,4 +1,8 @@
-import type { SSOConnection, SSOConnectionStore } from './types';
+import type {
+	SamlConnection,
+	SSOConnection,
+	SSOConnectionStore
+} from './types';
 
 const cloneConnection = (value: SSOConnection) =>
 	value.type === 'oidc'
@@ -37,6 +41,16 @@ export const createInMemorySsoConnectionStore = (): SSOConnectionStore => {
 				)
 				.sort((left, right) => right.updatedAt - left.updatedAt)
 				.map(cloneConnection),
+		listSamlConnections: async () =>
+			Array.from(connections.values())
+				.filter(
+					(connection): connection is SamlConnection =>
+						connection.type === 'saml' && connection.enabled
+				)
+				.map((connection) => ({
+					...connection,
+					config: { ...connection.config }
+				})),
 		saveConnection: async (connection) => {
 			connections.set(
 				connection.connectionId,

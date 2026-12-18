@@ -201,6 +201,25 @@ export const createPostgresSsoConnectionStore = <DB extends AnyPgDatabase>(
 				connection !== undefined
 		);
 	},
+	listSamlConnections: async () => {
+		const rows = await db
+			.select()
+			.from(ssoConnectionsTable)
+			.where(
+				and(
+					eq(ssoConnectionsTable.type, 'saml'),
+					eq(ssoConnectionsTable.enabled, true)
+				)
+			);
+		const connections = await Promise.all(
+			rows.map((row) => toConnection(row, cipher))
+		);
+
+		return connections.filter(
+			(connection): connection is SamlConnection =>
+				connection?.type === 'saml'
+		);
+	},
 	saveConnection: async (connection) => {
 		const values = await toValues(connection, cipher);
 		await db.insert(ssoConnectionsTable).values(values).onConflictDoUpdate({

@@ -593,6 +593,12 @@ export type AuthConfig<UserType> = {
 	 *  and isolated per endpoint; configuring this alone (without `audit`) is enough to turn on
 	 *  event emission. PII redaction (`audit.redact`) applies before delivery. */
 	webhooks?: WebhooksConfig;
+	/** Records what auth sees while it runs (store calls, provider
+	 *  sign-ins, sent codes, cleanup, audit and webhook delivery) for the
+	 *  checks in `@absolutejs/auth/health`. Create it with
+	 *  `createAuthHealthMonitor()` and hand the same monitor to
+	 *  `createAuthHealthChecks`. */
+	health?: import('./health/monitor').AuthHealthMonitor;
 	/** Enable the built-in HTMX fragment routes (login, identities, connectors,
 	 *  account, signout, delete-account). Supply provider display data + the
 	 *  identity/connector data actions; the package owns the route wiring and

@@ -1,3 +1,4 @@
+import { describeError, type AuthHealthMonitor } from '../health/monitor';
 import { Elysia } from 'elysia';
 import { DEFAULT_MAX_SESSIONS, MILLISECONDS_IN_AN_HOUR } from '../constants';
 import { isUserSessionId } from '../typeGuards';
@@ -17,13 +18,16 @@ type SessionCleanupProps<UserType> = {
 	cleanupIntervalMs?: number;
 	maxSessions?: number;
 	onSessionCleanup?: OnSessionCleanup<UserType>;
+	/** Records each scheduled sweep for `@absolutejs/auth/health`. */
+	health?: AuthHealthMonitor;
 };
 
 export const sessionCleanup = <UserType>({
 	authSessionStore,
 	cleanupIntervalMs = MILLISECONDS_IN_AN_HOUR,
 	maxSessions = DEFAULT_MAX_SESSIONS,
-	onSessionCleanup
+	onSessionCleanup,
+	health
 }: SessionCleanupProps<UserType>) => {
 	let intervalId: ReturnType<typeof setInterval> | null = null;
 	const sessionState: SessionRecord<UserType> = {};
@@ -34,14 +38,36 @@ export const sessionCleanup = <UserType>({
 	return new Elysia({ name: 'sessionCleanup' })
 		.use(sessionStore(sessionState, unregisteredSessionState))
 		.onStart(() => {
+			/* A sweep that throws is logged and recorded, never left as an
+			 * unhandled rejection: a store that is down for one sweep is
+			 * tried again at the next. */
 			intervalId = setInterval(async () => {
-				await performCleanup({
-					authSessionStore,
-					maxSessions,
-					onSessionCleanup,
-					session: sessionState,
-					unregisteredSession: unregisteredSessionState
-				});
+				const startedAt = Date.now();
+				try {
+					const evicted = await performCleanup({
+						authSessionStore,
+						maxSessions,
+						onSessionCleanup,
+						session: sessionState,
+						unregisteredSession: unregisteredSessionState
+					});
+					health?.recordCleanup({
+						durationMs: Date.now() - startedAt,
+						evicted,
+						ok: true
+					});
+				} catch (error) {
+					console.error(
+						'[sessionCleanup] Session sweep failed:',
+						error
+					);
+					health?.recordCleanup({
+						durationMs: Date.now() - startedAt,
+						error: describeError(error),
+						evicted: 0,
+						ok: false
+					});
+				}
 			}, cleanupIntervalMs);
 		})
 		.onStop(() => {
@@ -125,7 +151,7 @@ const evictExcessSessions = <UserType>(
 	removedSessions: Map<UserSessionId, SessionData<UserType>>
 ) => {
 	const excessCount = remainingEntries.length - maxSessions;
-	if (excessCount <= 0) return;
+	if (excessCount <= 0) return 0;
 
 	const sortedByExpiry = remainingEntries.sort(
 		([, entryA], [, entryB]) => entryA.expiresAt - entryB.expiresAt
@@ -136,6 +162,8 @@ const evictExcessSessions = <UserType>(
 		removedSessions.set(key, value);
 		delete session[key];
 	}
+
+	return toEvict.length;
 };
 
 const evictExcessUnregisteredSessions = (
@@ -145,7 +173,7 @@ const evictExcessUnregisteredSessions = (
 	removedUnregisteredSessions: Map<UserSessionId, UnregisteredSessionData>
 ) => {
 	const excessCount = remainingEntries.length - maxSessions;
-	if (excessCount <= 0) return;
+	if (excessCount <= 0) return 0;
 
 	const sortedByExpiry = remainingEntries.sort(
 		([, entryA], [, entryB]) => entryA.expiresAt - entryB.expiresAt
@@ -156,6 +184,8 @@ const evictExcessUnregisteredSessions = (
 		removedUnregisteredSessions.set(key, value);
 		delete unregisteredSession[key];
 	}
+
+	return toEvict.length;
 };
 
 const performRecordCleanup = async <UserType>({
@@ -189,7 +219,7 @@ const performRecordCleanup = async <UserType>({
 	const remainingEntries = validSessionEntries.filter(
 		([key]) => !removedSessions.has(key)
 	);
-	evictExcessSessions(
+	const evictedSessions = evictExcessSessions(
 		remainingEntries,
 		session,
 		maxSessions,
@@ -199,7 +229,7 @@ const performRecordCleanup = async <UserType>({
 	const remainingUnregistered = validUnregisteredEntries.filter(
 		([key]) => !removedUnregisteredSessions.has(key)
 	);
-	evictExcessUnregisteredSessions(
+	const evictedUnregistered = evictExcessUnregisteredSessions(
 		remainingUnregistered,
 		unregisteredSession,
 		maxSessions,
@@ -216,6 +246,8 @@ const performRecordCleanup = async <UserType>({
 	} catch (err) {
 		console.error('[sessionCleanup] onSessionCleanup handler failed:', err);
 	}
+
+	return evictedSessions + evictedUnregistered;
 };
 
 const loadStoreSessions = async <UserType>(
@@ -321,13 +353,13 @@ const performStoreCleanup = async <UserType>({
 		authSessionStore,
 		onSessionCleanup
 	);
-	if (usedFastPath) return;
+	if (usedFastPath) return 0;
 
 	const sessionEntries = await loadStoreSessions(authSessionStore);
 	const unregisteredEntries =
 		await loadStoreUnregisteredSessions(authSessionStore);
 	if (!sessionEntries || !unregisteredEntries) {
-		return;
+		return 0;
 	}
 
 	const removedSessions = new Map<UserSessionId, SessionData<UserType>>();
@@ -393,6 +425,8 @@ const performStoreCleanup = async <UserType>({
 	} catch (err) {
 		console.error('[sessionCleanup] onSessionCleanup handler failed:', err);
 	}
+
+	return sessionOverflow.length + unregisteredOverflow.length;
 };
 
 const performCleanup = async <UserType>({
@@ -408,17 +442,14 @@ const performCleanup = async <UserType>({
 	session: SessionRecord<UserType>;
 	unregisteredSession: UnregisteredSessionRecord;
 }) => {
-	if (authSessionStore) {
-		await performStoreCleanup({
+	if (authSessionStore)
+		return performStoreCleanup({
 			authSessionStore,
 			maxSessions,
 			onSessionCleanup
 		});
 
-		return;
-	}
-
-	await performRecordCleanup({
+	return performRecordCleanup({
 		maxSessions,
 		onSessionCleanup,
 		session,
