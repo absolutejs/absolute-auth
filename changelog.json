@@ -11,7 +11,8 @@
 						"createAuthHealthChecks",
 						"createAuthHealthMonitor",
 						"classifyOAuthError",
-						"AuthConfig"
+						"AuthConfig",
+						"createAuthApplications"
 					]
 				},
 				{
@@ -35,6 +36,13 @@
 					"summary": "`SSOConnectionStore.listSamlConnections` (optional; implemented by the in-memory and Postgres stores) lists every enabled SAML connection, for certificate expiry checks.",
 					"symbols": [
 						"SSOConnectionStore"
+					]
+				},
+				{
+					"kind": "changed",
+					"summary": "No behavior change: the emitted declaration of `organizationRoutes` lists a member's `roles` field in a different position.",
+					"symbols": [
+						"organizationRoutes"
 					]
 				}
 			],
