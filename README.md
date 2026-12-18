@@ -727,3 +727,58 @@ and subject. Audit events distinguish `oauth_mfa_required` and
 `passwordless_mfa_required` from completed logins; `mfa_challenge` records completion.
 Existing sessions are not retroactively reauthenticated by a package update:
 applications should revoke affected pre-upgrade sessions under their incident policy.
+
+## Health checks
+
+`@absolutejs/auth/health` gives `@absolutejs/health` a described check for
+each part of auth the app configured. Create a monitor, hand it to `auth()`,
+then build the checks from the same monitor:
+
+```ts
+import { createHealthChecker, healthPlugin } from '@absolutejs/health';
+import { auth } from '@absolutejs/auth';
+import {
+	createAuthHealthChecks,
+	createAuthHealthMonitor
+} from '@absolutejs/auth/health';
+
+const health = createAuthHealthMonitor();
+const app = new Elysia().use(await auth({ ...config, health }));
+const checker = createHealthChecker({
+	checks: createAuthHealthChecks(health, { group: 'Accounts' })
+});
+app.use(await healthPlugin({ checker }));
+```
+
+The monitor records what auth sees while it runs: each call to the stores you
+gave it, each provider code exchange, each email or text that your send
+callbacks failed to send, each session sweep. Values and errors pass through
+unchanged. A process nobody has signed in to has no evidence against it and
+passes; a check fails only on what happened.
+
+| Check | Audience | When it fails |
+| --- | --- | --- |
+| `auth_session_store` | public, major outage | the last 3 session store calls failed (one failure in 5 min warns) |
+| `auth_lockout_store` | team | the same, for `lockout.lockoutStore`: password sign-in checks it first |
+| `auth_passwordless_store` | public | the same, for the email link and code store |
+| `auth_oauth` | public | a provider refused the app's credentials or redirect address (at once, until a sign-in works), or could not be reached 3 times in a row. A user's expired or reused code never counts |
+| `auth_email` | public | the last 3 sends of a kind (magic link, code, verification, reset) threw |
+| `auth_sms` | public | the last 3 text codes failed. A verification provider's `invalid_destination` and `rate_limited` are the user's, not an outage |
+| `auth_token_signing` | public, major outage | an external (KMS) signer threw or returned a signature auth refuses |
+| `auth_sso` | team | one organization's single sign-on failed 3 times in a row |
+| `auth_sso_certificates` | team | an enabled SAML connection's IdP certificate expired or cannot be read; warns 30 days ahead (needs `listSamlConnections`, which the built-in stores have) |
+| `auth_session_cleanup` | team | the last 3 sweeps failed, or none finished in 3 intervals; warns when the session cap dropped live sessions |
+| `auth_audit` | team | the last 3 audit emits threw (an audit sink that throws fails the request it records) |
+| `auth_webhooks` | team | 25 deliveries wait in `webhooks.deliveryStore`; any failed delivery warns |
+| `auth_logout_delivery` | team | 25 back-channel logout notices wait in `oidc.logoutDeliveryStore` |
+| `auth_captcha` | team | the provider refused the site's secret, or could not be reached 3 times in a row. Bots turned away are not a fault |
+| `auth_lockouts` | team | 100 accounts locked in 5 min (20 warn): an attack, or a sign-in form rejecting everyone |
+
+Captcha is wired by the app, so pass the monitor to the verifier:
+`verifyTurnstile({ secret, health })`.
+
+Options: `title`, `group` (heading for the public checks), `windowMs`
+(default 5 min), `failAfter` (default 3), `graceMs` (default 2 min: a failing
+check passes while the app starts, with `observed.wouldBe`), `lockouts`,
+`deadLetterFailAt`, `certificateWarnDays`, and `describe` to change any
+check's title, impact, audience or summary.

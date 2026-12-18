@@ -1,3 +1,4 @@
+import { instrumentAuthConfig, recordAuditEmits } from './health/instrument';
 import { assertSignInRelay } from './signInRelay';
 import { createOAuth2Client } from 'citra';
 import { type AnyElysia, Elysia } from 'elysia';
@@ -110,9 +111,13 @@ const delegateAgentAuthorization = async (
 	});
 };
 
-const buildAuthApplications = async <UserType>(
-	configuration: AuthConfig<UserType>
-) => {
+const buildAuthApplications = async <UserType>(input: AuthConfig<UserType>) => {
+	/* With a health monitor, the stores and send callbacks are recorded as
+	 * auth uses them; everything else below sees the same configuration. */
+	const configuration = input.health
+		? instrumentAuthConfig(input, input.health)
+		: input;
+	const { health } = configuration;
 	const {
 		getUser,
 		providersConfiguration,
@@ -265,7 +270,7 @@ const buildAuthApplications = async <UserType>(
 	const webhookDispatch = webhooks
 		? createWebhookDispatcher(webhooks)
 		: undefined;
-	const auditEmit =
+	const recordedEmit =
 		audit || webhookDispatch
 			? createAuditEmitter<UserType>({
 					...audit,
@@ -275,6 +280,12 @@ const buildAuthApplications = async <UserType>(
 					}
 				})
 			: undefined;
+	// An audit sink that throws fails the request it records, so the
+	// monitor counts it.
+	const auditEmit =
+		recordedEmit && health
+			? recordAuditEmits(recordedEmit, health)
+			: recordedEmit;
 	// Privileged flows (impersonation, role changes, sign-out) emit audit
 	// events, but only when an audit sink is wired. Warn loudly if none is
 	// configured so a deployment doesn't silently run privileged actions with
@@ -435,7 +446,7 @@ const buildAuthApplications = async <UserType>(
 		? composeSignOutAudit(onSignOut, auditEmit)
 		: onSignOut;
 
-	const pluginSeed = pluginDependencySeed(configuration);
+	const pluginSeed = pluginDependencySeed(input);
 	const coreRoutes = new Elysia({
 		name: '@absolutejs/auth/core-routes',
 		seed: pluginSeed
@@ -443,6 +454,7 @@ const buildAuthApplications = async <UserType>(
 		sessionCleanup<UserType>({
 			authSessionStore,
 			cleanupIntervalMs,
+			health,
 			maxSessions,
 			onSessionCleanup
 		}),
@@ -482,6 +494,7 @@ const buildAuthApplications = async <UserType>(
 			callbackRoute,
 			clientProviders,
 			cookieSecure: resolvedCookieSecure,
+			health,
 			onCallbackError,
 			onCallbackSuccess: auditedOnCallbackSuccess,
 			onLinkConnector,

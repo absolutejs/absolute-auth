@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+import { PGlite } from '@electric-sql/pglite';
+import { drizzle } from 'drizzle-orm/pglite';
 import { createInMemorySsoConnectionStore } from '../src/sso/inMemorySsoConnectionStore';
+import { createPostgresSsoConnectionStore } from '../src/sso/postgresSsoConnectionStore';
 import type { OidcConnection, SamlConnection } from '../src/sso/types';
 
 const oidcConnection = (
@@ -122,5 +125,58 @@ describe('in-memory SSO connection store', () => {
 		await store.deleteConnection('conn-oidc-1');
 
 		expect(await store.getConnection('conn-oidc-1')).toBeUndefined();
+	});
+});
+
+describe('listing SAML connections for certificate checks', () => {
+	test('in memory: enabled SAML connections across organizations only', async () => {
+		const store = createInMemorySsoConnectionStore();
+		await store.saveConnection(oidcConnection());
+		await store.saveConnection(samlConnection());
+		await store.saveConnection(
+			samlConnection({
+				connectionId: 'conn-saml-2',
+				organizationId: 'org-2'
+			})
+		);
+		await store.saveConnection(
+			samlConnection({ connectionId: 'conn-saml-off', enabled: false })
+		);
+
+		const listed = (await store.listSamlConnections?.()) ?? [];
+
+		expect(
+			listed.map((connection) => connection.connectionId).sort()
+		).toEqual(['conn-saml-1', 'conn-saml-2']);
+	});
+
+	test('postgres: the same, read straight from the table', async () => {
+		const client = new PGlite();
+		try {
+			await client.exec(`CREATE TABLE auth_sso_connections (
+				config jsonb NOT NULL,
+				connection_id varchar(255) PRIMARY KEY,
+				created_at_ms bigint NOT NULL,
+				enabled boolean NOT NULL DEFAULT true,
+				organization_id varchar(255) NOT NULL,
+				type varchar(16) NOT NULL,
+				updated_at_ms bigint NOT NULL
+			)`);
+			const store = createPostgresSsoConnectionStore(drizzle({ client }));
+			await store.saveConnection(oidcConnection());
+			await store.saveConnection(samlConnection());
+			await store.saveConnection(
+				samlConnection({
+					connectionId: 'conn-saml-off',
+					enabled: false
+				})
+			);
+
+			const listed = (await store.listSamlConnections?.()) ?? [];
+
+			expect(listed).toEqual([samlConnection()]);
+		} finally {
+			await client.close();
+		}
 	});
 });

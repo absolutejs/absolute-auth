@@ -1,3 +1,8 @@
+import {
+	classifyOAuthError,
+	describeError,
+	type AuthHealthMonitor
+} from '../health/monitor';
 import { Elysia, t } from 'elysia';
 import { AuthIdentityConflictError } from '../errors';
 import { resolveClientProviderEntry } from '../providers/clients';
@@ -44,6 +49,8 @@ type CallbackProps<UserType> = {
 	onCallbackError: OnCallbackError;
 	/** Sign-ins started on another allowed address (signInRelay.ts). */
 	signInRelay?: SignInRelay;
+	/** Records each code exchange for `@absolutejs/auth/health`. */
+	health?: AuthHealthMonitor;
 };
 
 // Providers that answer with response_mode=form_post (Apple) POST the code here
@@ -88,6 +95,7 @@ export const callback = <UserType>({
 	onLinkIdentityConflict,
 	onLinkConnector,
 	onCallbackError,
+	health,
 	signInRelay
 }: CallbackProps<UserType>) =>
 	new Elysia()
@@ -219,7 +227,16 @@ export const callback = <UserType>({
 										? { code, codeVerifier: verifier }
 										: { code }
 								);
+							health?.record(`oauth:${authProvider}`, {
+								kind: 'success',
+								ok: true
+							});
 						} catch (err) {
+							health?.record(`oauth:${authProvider}`, {
+								error: describeError(err),
+								kind: classifyOAuthError(err),
+								ok: false
+							});
 							console.error(
 								'[callback] Failed to validate authorization code:',
 								{
