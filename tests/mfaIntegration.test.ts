@@ -189,18 +189,19 @@ describe('MFA challenge integration', () => {
 					phone: '••••••••0100',
 					type: 'sms'
 				}
-			]
+			],
+			signInMethod: 'password'
 		});
-		expect(
-			(
-				await post(
-					app,
-					'/auth/mfa/challenge',
-					{ code: '123456', factor: 'sms' },
-					pending
-				)
-			).status
-		).toBe(400);
+		const noCode = await post(
+			app,
+			'/auth/mfa/challenge',
+			{ code: '123456', factor: 'sms' },
+			pending
+		);
+		expect(noCode.status).toBe(400);
+		expect(await noCode.json()).toMatchObject({
+			code: 'mfa_sms_code_inactive'
+		});
 		expect(
 			(
 				await post(

@@ -664,6 +664,18 @@ expires rows with their pending sessions, and clears rows on enrollment removal.
 Enrollment SMS state remains separate. Existing SMS codes must be requested again
 once the new server version is active; enrolled phones are unchanged.
 
+GET `/auth/mfa/challenge` returns the verified first step in `signInMethod`
+when available, the pending session deadline in `expiresAt` (Unix milliseconds)
+and the remaining `expiresInMs`. Use this server response to acknowledge a
+`magic_link` login. Only request a text after the user chooses a phone.
+
+On GET or POST, `mfa_sign_in_required` means the pending sign-in is no longer
+available. Offer a new sign-in and discard the old challenge. For
+`mfa_sms_code_inactive`, offer another text within the same pending sign-in,
+subject to the normal cooldown and delivery limits. Both errors now return
+JSON with `code` and `message`. An incorrect code can also return HTTP 401,
+so use the error code to decide when to restart.
+
 Resend cooldown responses include `sms_resend_cooldown`, `retryAfterMs`, and
 `Retry-After`; successful sends include `retryAfterMs` and `expiresAt`.
 A separate `sms_send` attempt budget limits account-wide delivery attempts to ten

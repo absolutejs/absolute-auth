@@ -197,6 +197,7 @@ export const credentialsLoginRoute = <
 					const pendingSessionId = crypto.randomUUID();
 					pendingUnregistered[pendingSessionId] = {
 						expiresAt: Date.now() + MILLISECONDS_IN_AN_HOUR,
+						sessionInformation: { mfaSignInMethod: 'password' },
 						userIdentity: { email: normalizedEmail }
 					};
 					user_session_id.set({

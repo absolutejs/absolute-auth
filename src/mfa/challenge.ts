@@ -27,7 +27,21 @@ import {
 } from './sms';
 import { getMfaFactors, type TotpMfaFactor } from './types';
 
+const signInRequired = {
+	code: 'mfa_sign_in_required',
+	message: 'No MFA challenge in progress'
+} as const;
+const smsUnavailable = (message: string) => ({
+	code: 'mfa_sms_code_inactive' as const,
+	message
+});
+
 export type MfaChallengeOptions = {
+	/** Server deadline (Unix milliseconds) and remaining time at response creation. */
+	expiresAt?: number;
+	expiresInMs?: number;
+	/** Verified first step, when available. Never inferred from request parameters. */
+	signInMethod?: string;
 	backupCodesAvailable: boolean;
 	factors: Array<{
 		id: string;
@@ -81,9 +95,11 @@ export const mfaChallenge = <UserType>({
 			{ cookie: t.Cookie({ user_session_id: userSessionIdTypebox }) },
 			async ({
 				cookie: { user_session_id },
+				set,
 				status,
 				store: { unregisteredSession }
 			}) => {
+				set.headers['Cache-Control'] = 'no-store';
 				const compatibilityLayer =
 					await createSessionCompatibilityLayer({
 						authSessionStore,
@@ -97,10 +113,7 @@ export const mfaChallenge = <UserType>({
 					? challengeUnregistered[pendingId]
 					: undefined;
 				if (!pending || pending.expiresAt <= Date.now()) {
-					return status(
-						'Unauthorized',
-						'No MFA challenge in progress'
-					);
+					return status('Unauthorized', signInRequired);
 				}
 				const boundId = pending.sessionInformation?.mfaUserId;
 				const user =
@@ -111,20 +124,23 @@ export const mfaChallenge = <UserType>({
 					typeof boundId === 'string' &&
 					(!user || getUserId(user) !== boundId)
 				)
-					return status(
-						'Unauthorized',
-						'No MFA challenge in progress'
-					);
+					return status('Unauthorized', signInRequired);
 				const enrollment = user
 					? await mfaStore.getEnrollment(getUserId(user))
 					: undefined;
 				if (!enrollment) {
-					return status(
-						'Unauthorized',
-						'No MFA challenge in progress'
-					);
+					return status('Unauthorized', signInRequired);
 				}
+				const expiresInMs = pending.expiresAt - Date.now();
+				if (expiresInMs <= 0)
+					return status('Unauthorized', signInRequired);
+				const method = pending.sessionInformation?.mfaSignInMethod;
 				const response: MfaChallengeOptions = {
+					expiresAt: pending.expiresAt,
+					expiresInMs,
+					...(typeof method === 'string'
+						? { signInMethod: method }
+						: {}),
 					backupCodesAvailable:
 						enrollment.backupCodeHashes.length > 0,
 					factors: getMfaFactors(enrollment)
@@ -190,10 +206,7 @@ export const mfaChallenge = <UserType>({
 						!pending ||
 						pending.expiresAt <= Date.now()
 					) {
-						return status(
-							'Unauthorized',
-							'No MFA challenge in progress'
-						);
+						return status('Unauthorized', signInRequired);
 					}
 
 					const boundId = pending.sessionInformation?.mfaUserId;
@@ -207,18 +220,12 @@ export const mfaChallenge = <UserType>({
 						typeof boundId === 'string' &&
 						(!user || getUserId(user) !== boundId)
 					)
-						return status(
-							'Unauthorized',
-							'No MFA challenge in progress'
-						);
+						return status('Unauthorized', signInRequired);
 					const enrollment = user
 						? await mfaStore.getEnrollment(getUserId(user))
 						: undefined;
 					if (!user || !enrollment) {
-						return status(
-							'Unauthorized',
-							'No MFA challenge in progress'
-						);
+						return status('Unauthorized', signInRequired);
 					}
 					const factors = getMfaFactors(enrollment);
 
@@ -397,7 +404,7 @@ export const mfaChallenge = <UserType>({
 						) {
 							return status(
 								'Bad Request',
-								'No SMS code in progress'
+								smsUnavailable('No SMS code in progress')
 							);
 						}
 						if (
@@ -406,11 +413,14 @@ export const mfaChallenge = <UserType>({
 						) {
 							return status(
 								'Bad Request',
-								'No SMS code in progress'
+								smsUnavailable('No SMS code in progress')
 							);
 						}
 						if (Date.now() > localCodeExpiresAt) {
-							return status('Unauthorized', 'SMS code expired');
+							return status(
+								'Unauthorized',
+								smsUnavailable('SMS code expired')
+							);
 						}
 						if (
 							(smsEnrollment?.smsFailedAttempts ?? 0) >=
@@ -429,7 +439,7 @@ export const mfaChallenge = <UserType>({
 							if (providerReference === undefined) {
 								return status(
 									'Bad Request',
-									'No SMS code in progress'
+									smsUnavailable('No SMS code in progress')
 								);
 							}
 							const checked = await checkWithVerificationProvider(
@@ -476,7 +486,7 @@ export const mfaChallenge = <UserType>({
 									? 'Too Many Requests'
 									: 'Unauthorized',
 								providerResult?.status === 'expired'
-									? 'SMS code expired'
+									? smsUnavailable('SMS code expired')
 									: 'Invalid MFA code'
 							);
 						}
@@ -490,7 +500,9 @@ export const mfaChallenge = <UserType>({
 						if (!completed) {
 							return status(
 								'Unauthorized',
-								'SMS challenge is no longer active'
+								smsUnavailable(
+									'SMS challenge is no longer active'
+								)
 							);
 						}
 
@@ -501,10 +513,7 @@ export const mfaChallenge = <UserType>({
 							});
 
 						if (!stillEnrolled)
-							return status(
-								'Unauthorized',
-								'No MFA challenge in progress'
-							);
+							return status('Unauthorized', signInRequired);
 
 						return promote();
 					};

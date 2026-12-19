@@ -6,6 +6,32 @@
 			"changes": [
 				{
 					"kind": "added",
+					"summary": "MFA challenge options include the verified sign-in method when available, the server deadline and remaining milliseconds.",
+					"symbols": [
+						"MfaChallengeOptions"
+					]
+				},
+				{
+					"kind": "breaking",
+					"migration": {
+						"instruction": "Read code and message from JSON for mfa_sign_in_required and mfa_sms_code_inactive. Restart sign-in for the former and offer another text for the latter. Other errors may still be plain text.",
+						"manual": true
+					},
+					"summary": "MFA requests distinguish a missing sign-in from an inactive SMS code with structured errors.",
+					"symbols": [
+						"mfaChallenge",
+						"mfaRoutes",
+						"createAuthApplications"
+					]
+				}
+			],
+			"date": "2026-12-19",
+			"version": "0.115.0"
+		},
+		{
+			"changes": [
+				{
+					"kind": "added",
 					"summary": "`@absolutejs/auth/health`: described health checks for `@absolutejs/health`. Pass `health: createAuthHealthMonitor()` to `auth()` and `createAuthHealthChecks(health)` returns a check for each part the app configured: session, lockout and passwordless stores, provider sign-in (a provider refusing the app's credentials fails at once; users' bad codes never count), sign-in emails per kind, text message codes, external token signing, single sign-on per organization, SAML certificate expiry, session cleanup, the audit sink, webhook and logout dead letters, captcha and lockout volume.",
 					"symbols": [
 						"createAuthHealthChecks",

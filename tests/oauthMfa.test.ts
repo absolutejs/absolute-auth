@@ -30,7 +30,7 @@ const cookieFrom = (response: Response) => {
 	return cookie;
 };
 const sessionId = (cookie: string) => {
-	const [,id] = cookie.split('=');
+	const [, id] = cookie.split('=');
 	if (!isUserSessionId(id)) throw Error('Invalid session ID');
 
 	return id;
@@ -172,9 +172,10 @@ for (const persistent of [true, false])
 		expect(
 			await (await fixture.request('/oauth2/status', cookie)).json()
 		).toMatchObject({ user: null });
-		expect(
-			(await fixture.request('/auth/mfa/challenge', cookie)).status
-		).toBe(200);
+		const options = await fixture.request('/auth/mfa/challenge', cookie);
+		expect(options.status).toBe(200);
+		expect(options.headers.get('cache-control')).toBe('no-store');
+		expect(await options.json()).toMatchObject({ signInMethod: 'google' });
 		expect(
 			(await fixture.auditStore.list()).map((event) => event.type)
 		).toEqual(['oauth_mfa_required']);
@@ -279,14 +280,24 @@ test('expired OAuth challenge cannot authenticate', async () => {
 		...pending,
 		expiresAt: Date.now() - 1
 	});
-	expect(
-		(
-			await fixture.request('/auth/mfa/challenge', cookie, {
-				code: await generateTotp({ secret }),
-				factor: 'totp'
-			})
-		).status
-	).toBe(401);
+	await Promise.all(
+		[
+			undefined,
+			{ action: 'send', factor: 'sms' },
+			{ code: await generateTotp({ secret }), factor: 'totp' }
+		].map(async (body) => {
+			const response = await fixture.request(
+				'/auth/mfa/challenge',
+				cookie,
+				body
+			);
+			expect(response.status).toBe(401);
+			expect(await response.json()).toEqual({
+				code: 'mfa_sign_in_required',
+				message: 'No MFA challenge in progress'
+			});
+		})
+	);
 	expect(await fixture.sessions.listSessionIds?.()).toEqual([]);
 });
 
@@ -308,6 +319,18 @@ for (const method of ['magic-link', 'otp'] as const)
 			);
 			expect(await response.json()).toEqual({ status: 'mfa_required' });
 			const cookie = cookieFrom(response);
+			const options = await fixture.request(
+				'/auth/mfa/challenge',
+				cookie
+			);
+			const challenge = await options.json();
+			expect(challenge).toMatchObject({
+				signInMethod: method === 'magic-link' ? 'magic_link' : 'otp'
+			});
+			expect(challenge.expiresInMs).toBeGreaterThan(0);
+			expect(challenge.expiresAt).toBeGreaterThan(Date.now());
+			expect(challenge).not.toHaveProperty('sessionInformation');
+			expect(challenge).not.toHaveProperty('userIdentity');
 			expect((await fixture.request('/private', cookie)).status).not.toBe(
 				200
 			);
