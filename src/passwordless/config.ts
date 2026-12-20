@@ -1,3 +1,4 @@
+import type { RecoveryDelivery } from '../recoveryDelivery';
 import type { AuditEmitter } from '../audit/config';
 import { MILLISECONDS_IN_A_DAY, MILLISECONDS_IN_A_SECOND } from '../constants';
 import type { LockoutStore } from '../lockout/types';
@@ -36,6 +37,7 @@ export type PasswordlessOtpMessage = {
 // is delivered out-of-band — never returned from the request route, since it is unauthenticated).
 // Both verify routes mint the same `SessionData<UserType>` as every other flow.
 export type PasswordlessConfig<UserType> = {
+	recoveryDelivery?: RecoveryDelivery;
 	// Resolve the email to a user. Return null/undefined to fall back to `onCreateUser` (or reject).
 	getUserByEmail: (
 		email: string

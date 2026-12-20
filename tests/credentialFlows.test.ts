@@ -1,3 +1,4 @@
+import { recoveryWork } from './recoveryWork';
 import { describe, expect, spyOn, test } from 'bun:test';
 import type {
 	CredentialEmailMessage,
@@ -15,9 +16,11 @@ const buildHarness = (overrides: Partial<CredentialsConfig<TestUser>> = {}) => {
 	const credentialStore = createInMemoryCredentialStore();
 	const sent: CredentialEmailMessage[] = [];
 	const users = new Map<string, TestUser>();
+	const work = recoveryWork();
 	const config: CredentialsConfig<TestUser> = {
 		credentialStore,
 		passwordPolicy: { minLength: 8 },
+		recoveryDelivery: work.delivery,
 		getUserByEmail: (email) => users.get(email) ?? null,
 		onCreateCredentialUser: ({ email }) => {
 			const user: TestUser = { email, sub: `user:${email}` };
@@ -32,7 +35,7 @@ const buildHarness = (overrides: Partial<CredentialsConfig<TestUser>> = {}) => {
 	};
 	const app = createCredentialsApi(config);
 
-	return { app, credentialStore, sent, users };
+	return { app, credentialStore, sent, users, work };
 };
 
 const postJson = (
@@ -210,12 +213,15 @@ describe('credential login', () => {
 
 describe('password reset flow', () => {
 	test('does not treat a pending registration as a recoverable account', async () => {
-		const { app, sent } = buildHarness({ requireEmailVerification: true });
+		const { app, sent, work } = buildHarness({
+			requireEmailVerification: true
+		});
 		await registerUser(app, 'pending-reset@example.com', 'originalpass');
 
 		const requested = await postJson(app, '/auth/reset-password/request', {
 			email: 'pending-reset@example.com'
 		});
+		await work.drain();
 		expect(requested.status).toBe(200);
 		expect(sent.some((message) => message.type === 'reset_password')).toBe(
 			false
@@ -223,12 +229,13 @@ describe('password reset flow', () => {
 	});
 
 	test('rotates the password and invalidates the old one', async () => {
-		const { app, sent } = buildHarness();
+		const { app, sent, work } = buildHarness();
 		await registerUser(app, 'reset@example.com', 'originalpass');
 
 		const requested = await postJson(app, '/auth/reset-password/request', {
 			email: 'reset@example.com'
 		});
+		await work.drain();
 		expect(requested.status).toBe(200);
 
 		const resetMessage = sent.find(
@@ -258,7 +265,7 @@ describe('password reset flow', () => {
 
 describe('an account with no password yet', () => {
 	test('sets its first password through a reset link', async () => {
-		const { app, sent, users } = buildHarness();
+		const { app, sent, users, work } = buildHarness();
 		// Imported from another platform, or signed up with Google: a user,
 		// no credential.
 		users.set('imported@example.com', {
@@ -269,6 +276,7 @@ describe('an account with no password yet', () => {
 		const requested = await postJson(app, '/auth/reset-password/request', {
 			email: 'Imported@Example.com'
 		});
+		await work.drain();
 		expect(requested.status).toBe(200);
 		const link = sent.find((message) => message.type === 'reset_password');
 		expect(link?.email).toBe('imported@example.com');
@@ -309,10 +317,11 @@ describe('an account with no password yet', () => {
 	});
 
 	test('an unknown email still gets no link and the same answer', async () => {
-		const { app, sent } = buildHarness();
+		const { app, sent, work } = buildHarness();
 		const requested = await postJson(app, '/auth/reset-password/request', {
 			email: 'nobody@example.com'
 		});
+		await work.drain();
 		expect(requested.status).toBe(200);
 		expect(sent).toHaveLength(0);
 	});

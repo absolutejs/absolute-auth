@@ -1,3 +1,4 @@
+import { deferRecovery } from '../recoveryDelivery';
 import { readUserAgent, resolveCookieSecure } from '../utils';
 import { createMfaGate } from '../mfa/gate';
 import { type Cookie, Elysia, type HTTPHeaders, t } from 'elysia';
@@ -64,6 +65,7 @@ export const passwordlessRoutes = <UserType>({
 	otpLength = DEFAULT_OTP_LENGTH,
 	passwordlessRoute = DEFAULT_PASSWORDLESS_ROUTE,
 	passwordlessTokenStore,
+	recoveryDelivery,
 	sessionDurationMs = DEFAULT_PASSWORDLESS_SESSION_TTL_MS
 }: PasswordlessRouteProps<UserType>) => {
 	// In a development server with a dev inbox, links and codes go to the inbox, never out.
@@ -198,11 +200,17 @@ export const passwordlessRoutes = <UserType>({
 							expiresAt,
 							tokenHash: await hashToken(token)
 						});
-						await deliverMagicLink?.({
-							email: normalizedEmail,
-							expiresAt,
-							token
-						});
+						deferRecovery(
+							'magic_link',
+							recoveryDelivery,
+							async () => {
+								await deliverMagicLink?.({
+									email: normalizedEmail,
+									expiresAt,
+									token
+								});
+							}
+						);
 
 						return status('OK', { status: 'magic_link_sent' });
 					}

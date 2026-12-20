@@ -883,6 +883,7 @@ export {
 	verifyAuth0Pbkdf2,
 	verifyCognitoSha256
 } from './credentials/legacyHashers';
+export type { RecoveryDelivery, RecoveryOperation } from './recoveryDelivery';
 export * from './credentials/types';
 export { credentialRoutes } from './credentials/routes';
 export { credentialsEmailVerification } from './credentials/emailVerification';

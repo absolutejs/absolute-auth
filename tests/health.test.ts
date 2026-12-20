@@ -1,3 +1,4 @@
+import { recoveryWork } from './recoveryWork';
 import { describe, expect, test } from 'bun:test';
 import { createHealthChecker } from '@absolutejs/health';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -369,6 +370,7 @@ describe('through auth', () => {
 		);
 
 	test('magic links that fail to send fail the email check', async () => {
+		const work = recoveryWork();
 		let clock = 0;
 		const health = createAuthHealthMonitor({ now: () => clock });
 		const authInstance = await auth<{ email: string; sub: string }>({
@@ -376,6 +378,10 @@ describe('through auth', () => {
 			health,
 			passwordless: {
 				passwordlessTokenStore: createInMemoryPasswordlessTokenStore(),
+				recoveryDelivery: {
+					...work.delivery,
+					onFailure: () => undefined
+				},
 				getUserByEmail: (email) => ({ email, sub: email }),
 				getUserId: (user) => user.sub,
 				onSendMagicLink: () => {
@@ -402,6 +408,7 @@ describe('through auth', () => {
 		await post(app, '/auth/passwordless/magic-link', {
 			email: 'c@example.com'
 		});
+		await work.drain();
 		const email = await run(health, 'auth_email');
 		expect(email.status).toBe('fail');
 		expect(email.message).toContain('SMTP 421');

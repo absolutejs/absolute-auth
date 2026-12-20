@@ -5,6 +5,34 @@
 		{
 			"changes": [
 				{
+					"kind": "breaking",
+					"migration": {
+						"instruction": "Use recoveryDelivery.onFailure to observe errors and recoveryDelivery.waitUntil for runtime lifetime and test completion. Treat the HTTP result as acceptance only.",
+						"manual": true
+					},
+					"summary": "Password reset and magic link requests acknowledge acceptance independently of account-dependent work and delivery failures.",
+					"symbols": [
+						"credentialsPasswordReset",
+						"passwordlessRoutes"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "The optional recoveryDelivery hooks track background work and report failed operations without exposing account details.",
+					"symbols": [
+						"CredentialsConfig",
+						"PasswordlessConfig",
+						"RecoveryDelivery",
+						"RecoveryOperation"
+					]
+				}
+			],
+			"date": "2026-12-20",
+			"version": "0.116.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "MFA challenge options include the verified sign-in method when available, the server deadline and remaining milliseconds.",
 					"symbols": [

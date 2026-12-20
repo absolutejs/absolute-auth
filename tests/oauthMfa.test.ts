@@ -1,3 +1,4 @@
+import { recoveryWork } from './recoveryWork';
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { Elysia } from 'elysia';
 import {
@@ -45,6 +46,7 @@ const build = async ({
 	const sessions = createInMemoryAuthSessionStore<typeof user>();
 	const mfaStore = createInMemoryMfaStore();
 	const auditStore = createInMemoryAuditSink();
+	const work = recoveryWork();
 	const tokens: string[] = [];
 	const codes: string[] = [];
 	if (enrolled)
@@ -103,6 +105,7 @@ const build = async ({
 				passwordless: {
 					passwordlessTokenStore:
 						createInMemoryPasswordlessTokenStore(),
+					recoveryDelivery: work.delivery,
 					getUserByEmail: () => user,
 					onSendMagicLink: ({ token }) => {
 						tokens.push(token);
@@ -154,7 +157,8 @@ const build = async ({
 		mfaStore,
 		request,
 		sessions,
-		tokens
+		tokens,
+		work
 	};
 };
 
@@ -308,6 +312,7 @@ for (const method of ['magic-link', 'otp'] as const)
 			await fixture.request(`/auth/passwordless/${method}`, '', {
 				email: user.email
 			});
+			await fixture.work.drain();
 			const body =
 				method === 'magic-link'
 					? { token: fixture.tokens[0] }

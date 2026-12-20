@@ -740,6 +740,26 @@ and subject. Audit events distinguish `oauth_mfa_required` and
 Existing sessions are not retroactively reauthenticated by a package update:
 applications should revoke affected pre-upgrade sessions under their incident policy.
 
+## Password reset and magic link delivery
+
+Starting with 0.116.0, `reset_requested` and `magic_link_sent` acknowledge a
+request. They do not confirm an account or email delivery. Password reset
+defers lookup, token creation and delivery. Magic links keep rate limits and
+token persistence before acceptance, then defer the application delivery
+hook. Failed delivery cannot change an accepted HTTP response.
+
+Both `credentials.recoveryDelivery` and `passwordless.recoveryDelivery` accept
+`onFailure(operation)` and `waitUntil(work)`. The former receives only
+`password_reset` or `magic_link`. With no observer, the package logs a generic
+failure. Track the promise passed to `waitUntil` for shutdown or register it
+with the request runtime synchronously. Avoid awaiting it in a response hook.
+Tests that inspect sent mail should await that promise separately.
+
+The default runs in the server process. A process crash can interrupt delivery.
+Hosts that suspend after the response need a runtime lifetime extension.
+For durable mail delivery, enqueue mail in your send hook and monitor the queue.
+Retain rate limiting on public request routes and keep recovery copy generic.
+
 ## Health checks
 
 `@absolutejs/auth/health` gives `@absolutejs/health` a described check for

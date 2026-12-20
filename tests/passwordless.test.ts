@@ -1,3 +1,4 @@
+import { recoveryWork } from './recoveryWork';
 import { describe, expect, test } from 'bun:test';
 import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -43,6 +44,7 @@ const buildApp = async (
 	const users = new Map<string, TestUser>();
 	const links: MagicLinkMessage[] = [];
 	const codes: PasswordlessOtpMessage[] = [];
+	const work = recoveryWork();
 	const authInstance = await auth<TestUser>({
 		authSessionStore,
 		lockout: options.lockoutStore
@@ -51,6 +53,7 @@ const buildApp = async (
 		passwordless: {
 			limits: options.limits,
 			passwordlessTokenStore,
+			recoveryDelivery: work.delivery,
 			getUserByEmail: (email) => users.get(email) ?? null,
 			getUserId: (user) => user.sub,
 			onCreateUser: ({ email }) => {
@@ -69,7 +72,17 @@ const buildApp = async (
 		providersConfiguration: {}
 	});
 
-	return { app: new Elysia().use(authInstance), codes, links };
+	const server = new Elysia().use(authInstance);
+	const app = {
+		handle: async (request: Request) => {
+			const response = await server.handle(request);
+			await work.drain();
+
+			return response;
+		}
+	};
+
+	return { app, codes, links };
 };
 
 const post = (
@@ -392,7 +405,9 @@ describe('passwordless dev inbox', () => {
 				const message = JSON.parse(readFileSync(file, 'utf8'));
 				expect(message.kind).toBe('magic-link');
 				expect(message.email).toBe('preview@example.com');
-				expect(statSync(file).mode & PERMISSION_BITS).toBe(OWNER_READ_WRITE);
+				expect(statSync(file).mode & PERMISSION_BITS).toBe(
+					OWNER_READ_WRITE
+				);
 				const verified = await post(
 					app,
 					'/auth/passwordless/magic-link/verify',

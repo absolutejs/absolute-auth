@@ -1,3 +1,4 @@
+import { deferRecovery } from '../recoveryDelivery';
 import { normalizeEmailAddress } from '../emailAddress';
 import type { RouteString } from '../types';
 import { Elysia, t } from 'elysia';
@@ -22,6 +23,7 @@ export const credentialsPasswordResetRoute = <
 	onPasswordReset,
 	onSendEmail,
 	passwordPolicy,
+	recoveryDelivery,
 	resetPasswordRoute,
 	resetTokenDurationMs = DEFAULT_RESET_TOKEN_TTL_MS
 }: Omit<CredentialsConfig<UserType>, 'resetPasswordRoute'> & {
@@ -31,38 +33,42 @@ export const credentialsPasswordResetRoute = <
 		.post(
 			`${resetPasswordRoute}/request`,
 			{ body: t.Object({ email: t.String() }) },
-			async ({ body: { email }, status }) => {
+			({ body: { email }, status }) => {
 				const normalizedEmail =
 					normalizeEmailAddress(email) ?? email.trim().toLowerCase();
-				const credential =
-					await credentialStore.getCredentialByEmail(normalizedEmail);
+				deferRecovery('password_reset', recoveryDelivery, async () => {
+					const credential =
+						await credentialStore.getCredentialByEmail(
+							normalizedEmail
+						);
 
-				// Always 200 regardless of existence to avoid account enumeration.
-				// A pending registration is not an account and cannot use account
-				// recovery as an alternate materialization path. It must complete the
-				// explicit email-verification flow first.
-				// An account with no password yet (imported from another
-				// platform, or OAuth-only) sets its first one here: the emailed
-				// link proves the inbox, as a reset does.
-				const recoverable = credential
-					? credential.status === 'active' &&
-						credential.registrationData === undefined
-					: Boolean(await getUserByEmail(normalizedEmail));
-				if (recoverable) {
-					const token = generateSecureToken();
-					const expiresAt = Date.now() + resetTokenDurationMs;
-					await credentialStore.saveResetToken({
-						email: normalizedEmail,
-						expiresAt,
-						tokenHash: await hashToken(token)
-					});
-					await onSendEmail({
-						email: normalizedEmail,
-						expiresAt,
-						token,
-						type: 'reset_password'
-					});
-				}
+					// Always 200 regardless of existence to avoid account enumeration.
+					// A pending registration is not an account and cannot use account
+					// recovery as an alternate materialization path. It must complete the
+					// explicit email-verification flow first.
+					// An account with no password yet (imported from another
+					// platform, or OAuth-only) sets its first one here: the emailed
+					// link proves the inbox, as a reset does.
+					const recoverable = credential
+						? credential.status === 'active' &&
+							credential.registrationData === undefined
+						: Boolean(await getUserByEmail(normalizedEmail));
+					if (recoverable) {
+						const token = generateSecureToken();
+						const expiresAt = Date.now() + resetTokenDurationMs;
+						await credentialStore.saveResetToken({
+							email: normalizedEmail,
+							expiresAt,
+							tokenHash: await hashToken(token)
+						});
+						await onSendEmail({
+							email: normalizedEmail,
+							expiresAt,
+							token,
+							type: 'reset_password'
+						});
+					}
+				});
 
 				return status('OK', { status: 'reset_requested' });
 			}

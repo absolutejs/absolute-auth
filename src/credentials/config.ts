@@ -1,3 +1,4 @@
+import type { RecoveryDelivery } from '../recoveryDelivery';
 import { MILLISECONDS_IN_A_DAY, MILLISECONDS_IN_AN_HOUR } from '../constants';
 import type { LockoutGuard } from '../lockout/config';
 import type { AuthSessionStore } from '../session/types';
@@ -29,6 +30,7 @@ export type CredentialEmailMessage = {
 // owns only password hashes + tokens via `credentialStore`. Every block is additive and
 // routes are overridable, matching the existing OAuth config surface.
 export type CredentialsConfig<UserType> = {
+	recoveryDelivery?: RecoveryDelivery;
 	// When true, a successful login also checks the password against HIBP; if it
 	// has since appeared in a breach the session is still issued but the response
 	// carries `passwordCompromised: true` so the consumer can force a reset.
