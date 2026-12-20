@@ -4,6 +4,7 @@ import type {
 	CredentialEmailMessage,
 	CredentialsConfig
 } from '../src/credentials/config';
+import { verifyPassword } from '../src/crypto';
 import { createCredentialsApi } from '../src/credentials/api';
 import { createInMemoryCredentialStore } from '../src/credentials/inMemoryCredentialStore';
 
@@ -381,6 +382,43 @@ describe('registration session behavior', () => {
 			password: 'supersecret'
 		});
 		expect(allowed.status).toBe(200);
+	});
+
+	test('prompts only with a correct pending password after a single check', async () => {
+		let checks = 0;
+		const { app, users } = buildHarness({
+			promptPendingVerification: true,
+			requireEmailVerification: true,
+			passwordVerifier: async (plain, stored) => {
+				checks += 1;
+
+				return verifyPassword(plain, stored);
+			}
+		});
+		const email = 'pending@example.com';
+		const password = 'supersecret';
+		await registerUser(app, email, password);
+		const wrong = await postJson(app, '/auth/login', {
+			email,
+			password: 'wrong'
+		});
+		expect(checks).toBe(1);
+		const missing = await postJson(app, '/auth/login', {
+			email: 'unknown@example.com',
+			password: 'wrong'
+		});
+		expect(wrong.status).toBe(401);
+		expect(missing.status).toBe(wrong.status);
+		expect(await missing.text()).toBe(await wrong.text());
+
+		const pending = await postJson(app, '/auth/login', { email, password });
+		expect(checks).toBe(2);
+		expect(pending.status).toBe(403);
+		expect(await pending.json()).toEqual({ status: 'email_not_verified' });
+		expect(pending.headers.get('set-cookie') ?? '').not.toContain(
+			'user_session_id'
+		);
+		expect(users.size).toBe(0);
 	});
 
 	test('preserves signup fields until verification-time account creation', async () => {

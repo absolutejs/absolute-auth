@@ -57,6 +57,7 @@ export const credentialsLoginRoute = <
 	onCredentialsLoginSuccess,
 	onUntrustedOrigin,
 	passwordVerifier,
+	promptPendingVerification = false,
 	rehashOnLogin = false,
 	requireEmailVerification = false,
 	sessionDurationMs = DEFAULT_CREDENTIAL_SESSION_TTL_MS,
@@ -141,6 +142,22 @@ export const credentialsLoginRoute = <
 						password,
 						credential.passwordHash
 					);
+				}
+
+				// Reuse this verification after the lockout check. Pending signups
+				// have no user to sign in until email ownership is proven.
+				if (
+					promptPendingVerification &&
+					requireEmailVerification &&
+					!user &&
+					credential?.status === 'active' &&
+					!credential.emailVerified &&
+					credential.registrationData !== undefined &&
+					passwordValid
+				) {
+					return status('Forbidden', {
+						status: 'email_not_verified'
+					});
 				}
 
 				// One generic failure (message + status) to avoid account enumeration.

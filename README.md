@@ -740,6 +740,14 @@ and subject. Audit events distinguish `oauth_mfa_required` and
 Existing sessions are not retroactively reauthenticated by a package update:
 applications should revoke affected pre-upgrade sessions under their incident policy.
 
+## Pending registration at sign-in
+
+With `requireEmailVerification` enabled, set `promptPendingVerification: true`
+to return `email_not_verified` after a correct password for an active pending
+registration. Login checks lockout first and verifies the password once.
+The prompt creates no user or session. Wrong passwords and unknown addresses
+share the generic failure. The option defaults to false.
+
 ## Password reset and magic link delivery
 
 Starting with 0.116.0, `reset_requested` and `magic_link_sent` acknowledge a

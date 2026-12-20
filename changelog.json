@@ -5,6 +5,20 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Allow apps to prompt pending registrations for email verification after one correct password check, respecting lockouts and keeping incorrect attempts generic.",
+					"symbols": [
+						"CredentialsConfig",
+						"credentialsLogin"
+					]
+				}
+			],
+			"date": "2026-12-20",
+			"version": "0.117.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "breaking",
 					"migration": {
 						"instruction": "Use recoveryDelivery.onFailure to observe errors and recoveryDelivery.waitUntil for runtime lifetime and test completion. Treat the HTTP result as acceptance only.",

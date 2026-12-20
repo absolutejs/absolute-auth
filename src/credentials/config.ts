@@ -110,6 +110,10 @@ export type CredentialsConfig<UserType> = {
 		request: Request;
 	}) => void | Promise<void>;
 	passwordPolicy?: PasswordPolicy;
+	/** With requireEmailVerification, a correct password for a pending
+	 *  registration may prompt verification before the user exists.
+	 *  Defaults to false. No session is created by the prompt. */
+	promptPendingVerification?: boolean;
 	registerRoute?: RouteString;
 	/** When true, registration stores only a pending credential and does NOT call
 	 *  `onCreateCredentialUser` until a verification token is accepted. No user
