@@ -11,6 +11,7 @@ import type {
 	ResolveLinkedProviderCredentialInput,
 	ResolvedLinkedProviderCredential
 } from '@absolutejs/linked-providers';
+import { watchLinkedProviderResolver } from '@absolutejs/linked-providers/health';
 
 export type LinkedProviderRefreshResult = {
 	grant: LinkedProviderGrant;
@@ -283,7 +284,7 @@ const refreshAndRecord = async (
 	return refreshed;
 };
 
-export const createLinkedProviderCredentialResolver = ({
+const resolverFor = ({
 	grantStore,
 	bindingStore,
 	failurePolicy = 'latch',
@@ -418,3 +419,9 @@ export const createLinkedProviderCredentialResolver = ({
 		}, Promise.resolve(null));
 	}
 });
+
+// Health sees token leases and reported provider failures
+// (linked_providers_tokens and linked_providers_provider).
+export const createLinkedProviderCredentialResolver = (
+	options: CreateLinkedProviderCredentialResolverOptions
+) => watchLinkedProviderResolver(resolverFor(options));
