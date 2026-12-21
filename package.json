@@ -1,5 +1,5 @@
 {
-	"version": "0.117.0",
+	"version": "0.117.1",
 	"name": "@absolutejs/auth",
 	"description": "An authorization library for absolutejs",
 	"repository": {
@@ -41,7 +41,7 @@
 	],
 	"types": "./dist/index.d.ts",
 	"peerDependencies": {
-		"@absolutejs/health": ">=0.6.0 <0.7.0",
+		"@absolutejs/health": ">=0.6.0 <0.8.0",
 		"@simplewebauthn/server": ">=13.3.2 <14",
 		"elysia": "^2.0.0-rc.0",
 		"react": ">=18 <20",
@@ -86,7 +86,7 @@
 	"devDependencies": {
 		"@absolutejs/absolute": "0.20.0-beta.483",
 		"@absolutejs/changelog": "^0.10.0",
-		"@absolutejs/health": "0.6.0",
+		"@absolutejs/health": "0.7.0",
 		"@electric-sql/pglite": "^0.5.16",
 		"@elysia/eden": "2.0.0-rc.0",
 		"@eslint/js": "^10.0.1",

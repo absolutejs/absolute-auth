@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "The optional `@absolutejs/health` peer now accepts 0.7 (`>=0.6.0 <0.8.0`), so apps on the current health release no longer get a peer warning. The health checks are tested against 0.7.0.",
+					"kind": "changed",
+					"summary": "Works with @absolutejs/health 0.7"
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.117.1"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Allow apps to prompt pending registrations for email verification after one correct password check, respecting lockouts and keeping incorrect attempts generic.",
 					"symbols": [
