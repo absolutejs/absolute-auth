@@ -814,6 +814,13 @@ passes; a check fails only on what happened.
 | `auth_captcha` | team | the provider refused the site's secret, or could not be reached 3 times in a row. Bots turned away are not a fault |
 | `auth_lockouts` | team | 100 accounts locked in 5 min (20 warn): an attack, or a sign-in form rejecting everyone |
 
+Linked accounts report to `@absolutejs/linked-providers/health`: auth's
+resolvers, Postgres grant and binding stores, and encrypted grant store record
+themselves, so add `createLinkedProvidersHealthChecks()` beside these for
+token refreshes (a misconfigured provider client fails at once; a revoked
+account never counts), reported provider failures, store outages and token
+decryption.
+
 Captcha is wired by the app, so pass the monitor to the verifier:
 `verifyTurnstile({ secret, health })`.
 

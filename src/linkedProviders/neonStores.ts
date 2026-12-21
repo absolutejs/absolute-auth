@@ -12,6 +12,10 @@ import { jsonb, pgTable, text, timestamp, varchar } from 'drizzle-orm/pg-core';
 import type { AnyPgDatabase } from '../stores/postgres';
 import type { OAuth2ConfigurationOptions } from '../types';
 import { createOAuthLinkedProviderCredentialResolver } from './oauthResolver';
+import {
+	watchLinkedProviderBindingStore,
+	watchLinkedProviderGrantStore
+} from '@absolutejs/linked-providers/health';
 
 /*
  * Every timestamp here carries its zone.
@@ -133,7 +137,7 @@ const toBinding = (row: LinkedProviderBindingRow): LinkedProviderBinding => ({
  * is specific to Neon -- the Neon helpers below are the convenience that opens
  * a connection for a caller who has none.
  */
-export const createLinkedProviderBindingStore = <DB extends AnyPgDatabase>(
+const bindingStoreFor = <DB extends AnyPgDatabase>(
 	db: DB
 ): LinkedProviderBindingStore => ({
 	getBinding: async (id) => {
@@ -213,7 +217,7 @@ export const createLinkedProviderBindingStore = <DB extends AnyPgDatabase>(
 			});
 	}
 });
-export const createLinkedProviderGrantStore = <DB extends AnyPgDatabase>(
+const grantStoreFor = <DB extends AnyPgDatabase>(
 	db: DB
 ): LinkedProviderGrantStore => ({
 	getGrant: async (id) => {
@@ -291,6 +295,13 @@ export const createLinkedProviderGrantStore = <DB extends AnyPgDatabase>(
 			});
 	}
 });
+// Every store call is recorded, so database outages reach health (linked_providers_store).
+export const createLinkedProviderBindingStore = <DB extends AnyPgDatabase>(
+	db: DB
+) => watchLinkedProviderBindingStore(bindingStoreFor(db));
+export const createLinkedProviderGrantStore = <DB extends AnyPgDatabase>(
+	db: DB
+) => watchLinkedProviderGrantStore(grantStoreFor(db));
 export const createNeonLinkedProviderStores = (databaseUrl: string) => {
 	const sql = neon(databaseUrl);
 	const db = drizzle({ client: sql });
