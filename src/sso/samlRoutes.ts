@@ -1,4 +1,5 @@
-import { readUserAgent } from '../utils';
+import { readUserAgent, resolveCookieSecure } from '../utils';
+import { MILLISECONDS_IN_A_MINUTE } from '../constants';
 import { Elysia, t } from 'elysia';
 import { createSessionCompatibilityLayer } from '../session/access';
 import { clearSession, promoteToSession } from '../session/promote';
@@ -12,9 +13,39 @@ import {
 	DEFAULT_SSO_ROUTE,
 	DEFAULT_SSO_SESSION_TTL_MS,
 	type SamlAdapter,
+	type SamlProfile,
 	type SsoIdentity,
 	type SSOConfig
 } from './config';
+import { createInMemorySamlAssertionStore } from './samlAssertionStore';
+import type { SamlConnection } from './types';
+
+const REQUEST_COOKIE_MAX_AGE_SECONDS = 600;
+const MAX_PENDING_REQUESTS = 5;
+const REQUEST_SEPARATOR = '.';
+// Marks a request we sent because the IdP answered without one. If the answer to it still
+// names no request, asking again would loop.
+const RESTARTED_PREFIX = '_r';
+const REQUEST_PREFIX = '_s';
+// Keeps a used assertion on record past its expiry, in case instance clocks differ.
+const ASSERTION_CLOCK_MARGIN_MS = 5 * MILLISECONDS_IN_A_MINUTE;
+
+class SamlSignInRefused extends Error {}
+
+type RequestCookie = {
+	set: (options: {
+		httpOnly: boolean;
+		maxAge: number;
+		path: string;
+		sameSite?: 'none';
+		secure: boolean;
+		value: string;
+	}) => void;
+	value?: string;
+};
+
+const pendingRequests = (cookie: RequestCookie) =>
+	cookie.value?.split(REQUEST_SEPARATOR).filter(isNonEmptyString) ?? [];
 
 type SamlRoutesProps<UserType> = SSOConfig<UserType> & {
 	authSessionStore?: AuthSessionStore<UserType>;
@@ -52,6 +83,7 @@ export const samlSsoRoutes = <UserType>({
 	onSsoCallbackError,
 	onSsoCallbackSuccess,
 	samlAdapter,
+	samlAssertionStore = createInMemorySamlAssertionStore(),
 	sessionDurationMs = DEFAULT_SSO_SESSION_TTL_MS,
 	ssoConnectionStore,
 	ssoRoute = DEFAULT_SSO_ROUTE
@@ -66,6 +98,82 @@ export const samlSsoRoutes = <UserType>({
 		`${new URL(requestUrl).origin}${ssoRoute}/saml/${organizationId}/acs`;
 	const sloUrlFor = (requestUrl: string, organizationId: string) =>
 		`${new URL(requestUrl).origin}${ssoRoute}/saml/${organizationId}/slo`;
+
+	const requestCookieSecure = resolveCookieSecure(cookieSecure);
+	const savePending = (cookie: RequestCookie, requests: string[]) => {
+		cookie.set({
+			httpOnly: true,
+			maxAge: requests.length === 0 ? 0 : REQUEST_COOKIE_MAX_AGE_SECONDS,
+			path: `${ssoRoute}/saml`,
+			// The IdP answers with a cross-site POST, which only carries a SameSite=None
+			// cookie, and browsers accept that only when it is Secure. Over plain HTTP in
+			// development it is left unset, which browsers allow for a new cookie.
+			...(requestCookieSecure ? { sameSite: 'none' } : {}),
+			secure: requestCookieSecure,
+			value: requests.join(REQUEST_SEPARATOR)
+		});
+	};
+
+	// Send the browser to the IdP, remembering in that browser which request it carries. The
+	// answer has to come back through the same browser.
+	const startSignIn = async (input: {
+		connection: SamlConnection;
+		cookie: RequestCookie;
+		organizationId: string;
+		prefix: string;
+		relayState: string;
+		requestUrl: string;
+	}) => {
+		const requestId = `${input.prefix}${crypto.randomUUID().replaceAll('-', '')}`;
+		const url = await samlAdapter.createAuthorizationUrl({
+			acsUrl: acsUrlFor(input.requestUrl, input.organizationId),
+			connection: input.connection,
+			relayState: input.relayState,
+			requestId
+		});
+		savePending(
+			input.cookie,
+			[...pendingRequests(input.cookie), requestId].slice(
+				-MAX_PENDING_REQUESTS
+			)
+		);
+
+		return url;
+	};
+
+	// Refuses an answer to a request this browser did not make, and an assertion already used.
+	const acceptAssertion = async (
+		cookie: RequestCookie,
+		connection: SamlConnection,
+		profile: SamlProfile
+	) => {
+		const pending = pendingRequests(cookie);
+		if (
+			profile.inResponseTo === undefined ||
+			!pending.includes(profile.inResponseTo)
+		)
+			throw new SamlSignInRefused(
+				'SAML response does not answer a request from this browser'
+			);
+		savePending(
+			cookie,
+			pending.filter((requestId) => requestId !== profile.inResponseTo)
+		);
+		const fresh = await samlAssertionStore.consumeAssertion({
+			expiresAt: profile.assertionExpiresAt + ASSERTION_CLOCK_MARGIN_MS,
+			key: new Bun.CryptoHasher('sha256')
+				.update(
+					JSON.stringify([
+						connection.connectionId,
+						profile.assertionId
+					])
+				)
+				.digest('hex'),
+			now: Date.now()
+		});
+		if (!fresh)
+			throw new SamlSignInRefused('SAML assertion was already used');
+	};
 
 	// Read the SP-initiated SLO context stored on the session at the ACS, before it is cleared.
 	const readSamlLogout = async (
@@ -89,8 +197,14 @@ export const samlSsoRoutes = <UserType>({
 			.use(sessionStore<UserType>())
 			.get(
 				authorizeRoute,
-				{ params: t.Object({ organizationId: t.String() }) },
+				{
+					cookie: t.Cookie({
+						saml_requests: t.Optional(t.String())
+					}),
+					params: t.Object({ organizationId: t.String() })
+				},
 				async ({
+					cookie: { saml_requests },
 					headers,
 					params: { organizationId },
 					redirect,
@@ -112,10 +226,13 @@ export const samlSsoRoutes = <UserType>({
 						);
 					}
 
-					const url = await samlAdapter.createAuthorizationUrl({
-						acsUrl: acsUrlFor(request.url, organizationId),
+					const url = await startSignIn({
 						connection,
-						relayState: refererPath(headers['referer'])
+						cookie: saml_requests,
+						organizationId,
+						prefix: REQUEST_PREFIX,
+						relayState: refererPath(headers['referer']),
+						requestUrl: request.url
 					});
 
 					return redirect(url);
@@ -129,13 +246,14 @@ export const samlSsoRoutes = <UserType>({
 						SAMLResponse: t.String()
 					}),
 					cookie: t.Cookie({
+						saml_requests: t.Optional(t.String()),
 						user_session_id: t.Optional(userSessionIdTypebox)
 					}),
 					params: t.Object({ organizationId: t.String() })
 				},
 				async ({
 					body,
-					cookie: { user_session_id },
+					cookie: { saml_requests, user_session_id },
 					params: { organizationId },
 					redirect,
 					request,
@@ -164,6 +282,32 @@ export const samlSsoRoutes = <UserType>({
 							relayState: body.RelayState,
 							samlResponse: body.SAMLResponse
 						});
+						// The person clicked our app inside their IdP. An answer to nothing
+						// can be planted in someone else's browser, so set it aside and ask
+						// the IdP ourselves: they are signed in there, so it answers at once.
+						if (
+							profile.inResponseTo === undefined &&
+							!pendingRequests(saml_requests).some((requestId) =>
+								requestId.startsWith(RESTARTED_PREFIX)
+							)
+						)
+							return redirect(
+								await startSignIn({
+									connection,
+									cookie: saml_requests,
+									organizationId,
+									prefix: RESTARTED_PREFIX,
+									relayState: toSafeLocalPath(
+										body.RelayState
+									),
+									requestUrl: request.url
+								})
+							);
+						await acceptAssertion(
+							saml_requests,
+							connection,
+							profile
+						);
 						const identity: SsoIdentity = {
 							attributes: profile.attributes,
 							connection,
@@ -199,6 +343,11 @@ export const samlSsoRoutes = <UserType>({
 						return redirect(toSafeLocalPath(body.RelayState));
 					} catch (error) {
 						await onSsoCallbackError?.({ error, organizationId });
+						if (error instanceof SamlSignInRefused)
+							return status(
+								'Forbidden',
+								'This SAML sign-in has expired or was already used. Start again from the sign-in page.'
+							);
 
 						return status(
 							'Internal Server Error',

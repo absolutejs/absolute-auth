@@ -7,8 +7,32 @@
 				{
 					"kind": "breaking",
 					"migration": {
-						"manual": true,
-						"instruction": "Provide push.route and return the subscription revision. Pass expectedRevision on update and removal."
+						"instruction": "Apps with more than one instance: apply the sso migration 0002_saml_assertions and pass samlAssertionStore: createPostgresSamlAssertionStore(db). Custom SAML adapters: send the given requestId as the AuthnRequest ID, and return assertionId, assertionExpiresAt and inResponseTo from the signed assertion. createNodeSamlAdapter does this already.",
+						"manual": true
+					},
+					"summary": "Each SAML assertion signs someone in once, and only in the browser that asked for it. A captured response could be used again until it expired. Share the record of used assertions between instances with samlAssertionStore.",
+					"symbols": [
+						"samlSsoRoutes",
+						"createAuthApplications",
+						"SSOConfig",
+						"SamlProfile",
+						"SamlAdapter",
+						"createPostgresSamlAssertionStore",
+						"createInMemorySamlAssertionStore",
+						"samlAssertionsTable"
+					]
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.120.0"
+		},
+		{
+			"changes": [
+				{
+					"kind": "breaking",
+					"migration": {
+						"instruction": "Provide push.route and return the subscription revision. Pass expectedRevision on update and removal.",
+						"manual": true
 					},
 					"summary": "Bind authenticated push changes to the server route and installation revision.",
 					"symbols": [

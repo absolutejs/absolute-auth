@@ -2,6 +2,7 @@ import type { OAuth2TokenResponse, OIDCIdTokenClaims } from 'citra';
 import { MILLISECONDS_IN_A_DAY } from '../constants';
 import type { OrganizationId } from '../tenancy';
 import type { RouteString, UserSessionId } from '../types';
+import type { SamlAssertionStore } from './samlAssertionStore';
 import type {
 	OidcConnection,
 	SamlConnection,
@@ -12,10 +13,17 @@ export const DEFAULT_SSO_ROUTE = '/sso';
 export const DEFAULT_SSO_SESSION_TTL_MS = MILLISECONDS_IN_A_DAY;
 
 // The verified result of a SAML Response, produced by the consumer's SamlAdapter after it has
-// validated the assertion's XML signature against the IdP's certificate.
+// validated the assertion's XML signature against the IdP's certificate. `assertionId`,
+// `assertionExpiresAt` and `inResponseTo` must be read from the signed assertion, never from
+// the Response element around it, which the IdP may leave unsigned.
 export type SamlProfile = {
+	// When the assertion stops being valid (epoch ms): its use is remembered until then.
+	assertionExpiresAt: number;
+	assertionId: string;
 	attributes: Record<string, unknown>;
 	email?: string;
+	// The id of the AuthnRequest this answers. Absent when the IdP started the sign-in.
+	inResponseTo?: string;
 	nameId: string;
 	sessionIndex?: string;
 };
@@ -24,6 +32,8 @@ type SamlAuthorizeRequest = {
 	acsUrl: string;
 	connection: SamlConnection;
 	relayState?: string;
+	// The AuthnRequest `ID` to send. The assertion must answer it.
+	requestId: string;
 };
 
 type SamlAssertionRequest = {
@@ -236,6 +246,10 @@ export type SSOConfig<UserType> = {
 		userSessionId: UserSessionId;
 	}) => void | Promise<void>;
 	samlAdapter?: SamlAdapter;
+	// Refuses a SAML assertion that was already used. Defaults to an in-memory store, which
+	// only covers one process: pass `createPostgresSamlAssertionStore(db)` when more than one
+	// instance serves sign-ins.
+	samlAssertionStore?: SamlAssertionStore;
 	sessionDurationMs?: number;
 	ssoConnectionStore: SSOConnectionStore;
 	ssoRoute?: RouteString;
