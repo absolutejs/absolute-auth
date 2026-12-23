@@ -1257,6 +1257,12 @@ export { samlSsoRoutes } from './sso/samlRoutes';
 export { createInMemorySamlServiceProviderStore } from './sso/inMemorySamlServiceProviderStore';
 export { createInMemorySsoConnectionStore } from './sso/inMemorySsoConnectionStore';
 export {
+	createInMemorySamlAssertionStore,
+	createPostgresSamlAssertionStore,
+	samlAssertionsTable,
+	type SamlAssertionStore
+} from './sso/samlAssertionStore';
+export {
 	createNeonSamlServiceProviderStore,
 	createPostgresSamlServiceProviderStore,
 	samlServiceProvidersTable

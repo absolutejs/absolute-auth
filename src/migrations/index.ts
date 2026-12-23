@@ -61,6 +61,7 @@ import {
 	authSessionsTable,
 	authUnregisteredSessionsTable
 } from '../session/neonStore';
+import { samlAssertionsTable } from '../sso/samlAssertionStore';
 import { samlServiceProvidersTable } from '../sso/postgresSamlServiceProviderStore';
 import { ssoConnectionsTable } from '../sso/postgresSsoConnectionStore';
 import {
@@ -359,7 +360,22 @@ export const blockMigrations: Record<BlockName, BlockMigrations> = {
 			}
 		]
 	},
-	sso: initMigration('sso', [ssoConnectionsTable, samlServiceProvidersTable]),
+	sso: {
+		block: 'sso',
+		migrations: [
+			...initMigration('sso', [
+				ssoConnectionsTable,
+				samlServiceProvidersTable
+			]).migrations,
+			{
+				id: '0002_saml_assertions',
+				sql: [
+					tablesToInitSql([samlAssertionsTable]),
+					'CREATE INDEX IF NOT EXISTS "auth_saml_assertions_expires_at_idx" ON "auth_saml_assertions" ("expires_at_ms");'
+				].join('\n')
+			}
+		]
+	},
 	vault: initMigration('vault', [vaultEntriesTable]),
 	vc: initMigration('vc', [
 		vcCredentialOffersTable,

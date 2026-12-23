@@ -218,6 +218,21 @@ import { createNodeSamlAdapter } from '@absolutejs/auth/saml';
 
 Install `@node-saml/node-saml` only in applications that use this adapter.
 
+Each SAML assertion signs someone in once, and only in the browser that asked for
+it. When more than one instance serves sign-ins, share the record of used
+assertions between them (`auth_saml_assertions`, in the `sso` migrations):
+
+```ts
+sso: {
+	samlAssertionStore: createPostgresSamlAssertionStore(db)
+	// ...
+}
+```
+
+Without it each process keeps its own record. Sign-ins started from an app tile in
+the identity provider still work: the first answer is set aside and the identity
+provider is asked again.
+
 The concrete SimpleWebAuthn adapter follows the same boundary:
 
 ```ts

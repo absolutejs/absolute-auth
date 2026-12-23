@@ -41,6 +41,70 @@ const STANDARD_PROFILE_KEYS = new Set([
 const DEFAULT_NAMEID_FORMAT =
 	'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress';
 
+type SignedAssertion = {
+	Conditions?: { $?: { NotOnOrAfter?: string } }[];
+	Subject?: {
+		SubjectConfirmation?: {
+			SubjectConfirmationData?: {
+				$?: { InResponseTo?: string; NotOnOrAfter?: string };
+			}[];
+		}[];
+	}[];
+	$: { ID: string };
+};
+
+const isSignedAssertion = (value: unknown): value is SignedAssertion => {
+	if (typeof value !== 'object' || value === null || !('$' in value))
+		return false;
+	const attributes = value.$;
+
+	return (
+		typeof attributes === 'object' &&
+		attributes !== null &&
+		'ID' in attributes &&
+		typeof attributes.ID === 'string' &&
+		attributes.ID !== ''
+	);
+};
+
+// What one-time use and request matching need, read from the assertion whose signature
+// node-saml verified. `profile.inResponseTo` is not used: it comes from the Response element,
+// so it is only as good as the setting that requires that element to be signed too.
+const readSignedAssertion = (parsed: unknown) => {
+	const assertion =
+		typeof parsed === 'object' && parsed !== null && 'Assertion' in parsed
+			? parsed.Assertion
+			: undefined;
+	if (!isSignedAssertion(assertion))
+		throw new Error('SAML assertion has no ID');
+
+	const confirmations = (assertion.Subject ?? [])
+		.flatMap((subject) => subject.SubjectConfirmation ?? [])
+		.flatMap((confirmation) => confirmation.SubjectConfirmationData ?? [])
+		.map((data) => data.$ ?? {});
+	const answered = new Set(
+		confirmations.flatMap(({ InResponseTo }) => InResponseTo ?? [])
+	);
+	if (answered.size > 1)
+		throw new Error('SAML assertion answers more than one request');
+
+	const expiries = [
+		...confirmations,
+		...(assertion.Conditions ?? []).map((conditions) => conditions.$ ?? {})
+	]
+		.map(({ NotOnOrAfter }) => Date.parse(NotOnOrAfter ?? ''))
+		.filter((expiry) => !Number.isNaN(expiry));
+	if (expiries.length === 0)
+		throw new Error('SAML assertion does not expire (no NotOnOrAfter)');
+	const [inResponseTo] = answered;
+
+	return {
+		assertionExpiresAt: Math.max(...expiries),
+		assertionId: assertion.$.ID,
+		inResponseTo
+	};
+};
+
 export type NodeSamlAdapterOptions = {
 	// SP private key (PEM) used to sign AuthnRequests and LogoutRequests/Responses.
 	// When omitted, SLO is disabled (the adapter exposes no logout methods).
@@ -76,7 +140,8 @@ export const createNodeSamlAdapter = async (
 
 	const build = (
 		connection: SamlConnection,
-		urls: { acsUrl?: string; sloUrl?: string }
+		urls: { acsUrl?: string; sloUrl?: string },
+		requestId?: string
 	) => {
 		const { acsUrl, sloUrl } = siblingEndpoints(urls);
 		const baseUrl = acsUrl ?? sloUrl;
@@ -95,6 +160,9 @@ export const createNodeSamlAdapter = async (
 			issuer: spEntityId,
 			logoutUrl: connection.config.idpSloUrl,
 			wantAssertionsSigned: true,
+			...(requestId === undefined
+				? {}
+				: { generateUniqueId: () => requestId }),
 			// Signing material — only set when an SP key is configured, so the
 			// no-SLO path stays byte-for-byte the credential-free behavior.
 			...(canSign
@@ -108,8 +176,13 @@ export const createNodeSamlAdapter = async (
 	};
 
 	const adapter: SamlAdapter = {
-		createAuthorizationUrl: ({ acsUrl, connection, relayState }) =>
-			build(connection, { acsUrl }).getAuthorizeUrlAsync(
+		createAuthorizationUrl: ({
+			acsUrl,
+			connection,
+			relayState,
+			requestId
+		}) =>
+			build(connection, { acsUrl }, requestId).getAuthorizeUrlAsync(
 				relayState ?? '',
 				undefined,
 				{}
@@ -136,6 +209,7 @@ export const createNodeSamlAdapter = async (
 				profile.email ??
 				(profile.nameID.includes('@') ? profile.nameID : undefined);
 			const result: SamlProfile = {
+				...readSignedAssertion(profile.getAssertion?.()),
 				attributes,
 				email,
 				nameId: profile.nameID,

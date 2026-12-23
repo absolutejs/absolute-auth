@@ -9,6 +9,8 @@ type TestUser = {
 	sub: string;
 };
 
+const ASSERTION_LIFETIME_MS = 300_000;
+const HTTP_FORBIDDEN = 403;
 const HTTP_FOUND = 302;
 const HTTP_NOT_FOUND = 404;
 const IDP_SSO_URL = 'https://idp.test/sso';
@@ -30,8 +32,8 @@ const samlConnection: SamlConnection = {
 let capturedLogout: { nameId: string; sessionIndex?: string } | undefined;
 
 const fakeSamlAdapter: SamlAdapter = {
-	createAuthorizationUrl: ({ connection, relayState }) =>
-		`${connection.config.idpSsoUrl}?SAMLRequest=req&RelayState=${encodeURIComponent(
+	createAuthorizationUrl: ({ connection, relayState, requestId }) =>
+		`${connection.config.idpSsoUrl}?SAMLRequest=${requestId}&RelayState=${encodeURIComponent(
 			relayState ?? '/'
 		)}`,
 	createLogoutRequestUrl: ({
@@ -50,13 +52,20 @@ const fakeSamlAdapter: SamlAdapter = {
 		`${connection.config.idpSloUrl ?? ''}?SAMLResponse=ok`,
 	getServiceProviderMetadata: ({ acsUrl }) =>
 		`<EntityDescriptor><ACS>${acsUrl}</ACS></EntityDescriptor>`,
-	validateAssertion: () =>
-		Promise.resolve({
+	// The fake response is `<assertion id>` or `<assertion id>:<request it answers>`.
+	validateAssertion: ({ samlResponse }) => {
+		const [assertionId = '', inResponseTo] = samlResponse.split(':');
+
+		return Promise.resolve({
+			assertionExpiresAt: Date.now() + ASSERTION_LIFETIME_MS,
+			assertionId,
 			attributes: { department: 'engineering' },
 			email: 'sam@acme.test',
+			inResponseTo,
 			nameId: 'saml-user-1',
 			sessionIndex: 'idx-1'
-		}),
+		});
+	},
 	validateLogoutRequest: () =>
 		Promise.resolve({
 			nameId: 'saml-user-1',
@@ -92,6 +101,51 @@ const resolveUser = (identity: SsoIdentity): TestUser => ({
 	sub: identity.sub
 });
 
+type Handler = { handle: (request: Request) => Promise<Response> | Response };
+
+const requestCookie = (response: Response) =>
+	response.headers
+		.getSetCookie()
+		.find((cookie) => cookie.startsWith('saml_requests='))
+		?.split(';')[0] ?? '';
+
+const requestIdOf = (response: Response) =>
+	new URL(response.headers.get('location') ?? '').searchParams.get(
+		'SAMLRequest'
+	) ?? '';
+
+const startSignIn = async (app: Handler, cookie = '') => {
+	const response = await app.handle(
+		new Request('http://localhost/sso/saml/acme/authorize', {
+			headers: { cookie },
+			redirect: 'manual'
+		})
+	);
+
+	return {
+		cookie: requestCookie(response),
+		requestId: requestIdOf(response)
+	};
+};
+
+const postAcs = async (app: Handler, samlResponse: string, cookie = '') =>
+	app.handle(
+		new Request('http://localhost/sso/saml/acme/acs', {
+			body: new URLSearchParams({
+				RelayState: '/dashboard',
+				SAMLResponse: samlResponse
+			}),
+			headers: { cookie },
+			method: 'POST',
+			redirect: 'manual'
+		})
+	);
+
+const signedIn = (response: Response) =>
+	response.headers
+		.getSetCookie()
+		.some((cookie) => /^user_session_id=[0-9a-f-]{36}/u.test(cookie));
+
 describe('SAML SSO routes', () => {
 	test('authorize 404s for an organization with no SAML connection', async () => {
 		const app = await buildAuth(resolveUser, false);
@@ -124,15 +178,11 @@ describe('SAML SSO routes', () => {
 			return resolveUser(identity);
 		}, true);
 
-		const response = await app.handle(
-			new Request('http://localhost/sso/saml/acme/acs', {
-				body: 'SAMLResponse=abc&RelayState=%2Fdashboard',
-				headers: {
-					'content-type': 'application/x-www-form-urlencoded'
-				},
-				method: 'POST',
-				redirect: 'manual'
-			})
+		const browser = await startSignIn(app);
+		const response = await postAcs(
+			app,
+			`abc:${browser.requestId}`,
+			browser.cookie
 		);
 
 		expect(response.status).toBe(HTTP_FOUND);
@@ -199,6 +249,93 @@ describe('SAML SSO routes', () => {
 	});
 });
 
+describe('SAML one-time sign-in', () => {
+	test('refuses an answer posted from a different browser', async () => {
+		const app = await buildAuth(resolveUser, true);
+		const browser = await startSignIn(app);
+
+		const response = await postAcs(app, `a1:${browser.requestId}`);
+
+		expect(response.status).toBe(HTTP_FORBIDDEN);
+		expect(signedIn(response)).toBe(false);
+	});
+
+	test('refuses a captured answer replayed with its original cookie', async () => {
+		const app = await buildAuth(resolveUser, true);
+		const { cookie, requestId } = await startSignIn(app);
+
+		expect(signedIn(await postAcs(app, `a1:${requestId}`, cookie))).toBe(
+			true
+		);
+		const replay = await postAcs(app, `a1:${requestId}`, cookie);
+
+		expect(replay.status).toBe(HTTP_FORBIDDEN);
+		expect(signedIn(replay)).toBe(false);
+	});
+
+	test('one of two simultaneous uses wins', async () => {
+		const app = await buildAuth(resolveUser, true);
+		const { cookie, requestId } = await startSignIn(app);
+
+		const responses = await Promise.all([
+			postAcs(app, `a1:${requestId}`, cookie),
+			postAcs(app, `a1:${requestId}`, cookie)
+		]);
+
+		expect(responses.filter(signedIn)).toHaveLength(1);
+	});
+
+	test('two tabs can sign in side by side', async () => {
+		const app = await buildAuth(resolveUser, true);
+		const first = await startSignIn(app);
+		const second = await startSignIn(app, first.cookie);
+
+		const firstDone = await postAcs(
+			app,
+			`a1:${first.requestId}`,
+			second.cookie
+		);
+		expect(signedIn(firstDone)).toBe(true);
+		expect(
+			signedIn(
+				await postAcs(
+					app,
+					`a2:${second.requestId}`,
+					requestCookie(firstDone)
+				)
+			)
+		).toBe(true);
+	});
+
+	test('a sign-in started at the IdP is asked again, keeping its page', async () => {
+		const app = await buildAuth(resolveUser, true);
+
+		const unsolicited = await postAcs(app, 'a1');
+		expect(unsolicited.status).toBe(HTTP_FOUND);
+		expect(signedIn(unsolicited)).toBe(false);
+		const location = new URL(unsolicited.headers.get('location') ?? '');
+		expect(location.origin).toBe('https://idp.test');
+		expect(location.searchParams.get('RelayState')).toBe('/dashboard');
+
+		const answered = await postAcs(
+			app,
+			`a2:${requestIdOf(unsolicited)}`,
+			requestCookie(unsolicited)
+		);
+		expect(signedIn(answered)).toBe(true);
+		expect(answered.headers.get('location')).toBe('/dashboard');
+	});
+
+	test('an IdP that never names our request is refused, not looped', async () => {
+		const app = await buildAuth(resolveUser, true);
+		const unsolicited = await postAcs(app, 'a1');
+
+		const again = await postAcs(app, 'a2', requestCookie(unsolicited));
+
+		expect(again.status).toBe(HTTP_FORBIDDEN);
+	});
+});
+
 describe('SAML Single Logout (signed)', () => {
 	const sessionCookie = (response: Response) =>
 		response.headers
@@ -224,15 +361,11 @@ describe('SAML Single Logout (signed)', () => {
 		capturedLogout = undefined;
 		const app = await buildSloApp();
 
-		const acs = await app.handle(
-			new Request('http://localhost/sso/saml/acme/acs', {
-				body: 'SAMLResponse=abc&RelayState=%2F',
-				headers: {
-					'content-type': 'application/x-www-form-urlencoded'
-				},
-				method: 'POST',
-				redirect: 'manual'
-			})
+		const browser = await startSignIn(app);
+		const acs = await postAcs(
+			app,
+			`abc:${browser.requestId}`,
+			browser.cookie
 		);
 		const cookie = sessionCookie(acs);
 		expect(cookie.length).toBeGreaterThan(0);
