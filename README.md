@@ -820,3 +820,7 @@ Options: `title`, `group` (heading for the public checks), `windowMs`
 check passes while the app starts, with `observed.wouldBe`), `lockouts`,
 `deadLetterFailAt`, `certificateWarnDays`, and `describe` to change any
 check's title, impact, audience or summary.
+
+### Push migration for 0.119
+
+Supply a server-owned push.route(principal, platform) and Dispatch 0.13 registrar with live device checks. Persist installationId and revision together. Supply both installationId and expectedRevision on updates and deletes. A conflict requires reconciliation of the old account. Never clear the ID and repeat registration. Confirm removal and local unsubscribe before enabling another account. Protect cookie routes with same-origin request checks.

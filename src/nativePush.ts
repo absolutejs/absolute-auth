@@ -27,7 +27,8 @@ type PushRegistrationCredential =
 	| { platform: 'webpush'; subscription: WebPushRegistration };
 
 export type PushRegistrationInput = PushRegistrationCredential & {
-	/** Opaque server-issued installation identity, absent on first registration. */
+	route: string /** Opaque server-issued installation identity, absent on first registration. */;
+	expectedRevision?: string;
 	installationId?: string;
 	locale?: string;
 	tenant: string;
@@ -39,6 +40,7 @@ export type PushRegistrationInput = PushRegistrationCredential & {
 export type NativePushRegistrationInput = PushRegistrationInput;
 
 export type PushRemovalInput = {
+	expectedRevision: string;
 	installationId: string;
 	tenant: string;
 	userId: string;
@@ -51,7 +53,7 @@ export type PushRegistrar = {
 	/** Must verify ownership when installationId is present. */
 	registerInstallation(
 		input: PushRegistrationInput
-	): Promise<{ installationId: string }>;
+	): Promise<{ installationId: string; subscription: { revision?: string } }>;
 	/** Remove every provider token for this authenticated installation identity. */
 	removeInstallation(input: PushRemovalInput): Promise<void>;
 };
@@ -61,6 +63,10 @@ export type NativePushRegistrar = PushRegistrar;
 
 export type PushConfig<UserType> = {
 	registrar: PushRegistrar;
+	route: (
+		principal: AuthPrincipal<UserType>,
+		platform: PushRegistrationCredential['platform']
+	) => Promise<string> | string;
 	/** Server-owned tenant identity. Clients cannot submit or override it. */
 	tenant:
 		| string
@@ -110,6 +116,7 @@ export const pushRoutes = <UserType>({
 		].sort();
 
 	type RegistrationBody = PushRegistrationCredential & {
+		expectedRevision?: string;
 		installationId?: string;
 		locale?: string;
 	};
@@ -118,9 +125,20 @@ export const pushRoutes = <UserType>({
 		principal: AuthPrincipal<UserType>
 	) => {
 		try {
+			if (Boolean(body.installationId) !== Boolean(body.expectedRevision))
+				return null;
+			const route = requireServerText(
+				await config.route(principal, body.platform),
+				'route'
+			);
+			if (!route.startsWith(`${body.platform}:`)) return null;
 			const registration = await config.registrar.registerInstallation({
+				route,
 				...(body.installationId
-					? { installationId: body.installationId }
+					? {
+							expectedRevision: body.expectedRevision,
+							installationId: body.installationId
+						}
 					: {}),
 				...(body.locale ? { locale: body.locale } : {}),
 				...(body.platform === 'webpush'
@@ -139,7 +157,11 @@ export const pushRoutes = <UserType>({
 					registration.installationId,
 					'installation id'
 				),
-				registered: true as const
+				registered: true as const,
+				revision: requireServerText(
+					registration.subscription.revision ?? '',
+					'revision'
+				)
 			};
 		} catch (error) {
 			if (isInstallationOwnershipError(error)) return null;
@@ -149,10 +171,12 @@ export const pushRoutes = <UserType>({
 	};
 	const remove = async (
 		installationId: string,
+		expectedRevision: string,
 		principal: AuthPrincipal<UserType>
 	) => {
 		try {
 			await config.registrar.removeInstallation({
+				expectedRevision,
 				installationId,
 				tenant: await resolveTenant(principal),
 				userId: principal.subject
@@ -170,9 +194,11 @@ export const pushRoutes = <UserType>({
 	);
 	const localeSchema = t.Optional(t.String({ maxLength: 64, minLength: 1 }));
 	const commonRegistrationFields: {
+		expectedRevision: typeof installationIdSchema;
 		installationId: typeof installationIdSchema;
 		locale: typeof localeSchema;
 	} = {
+		expectedRevision: installationIdSchema,
 		installationId: installationIdSchema,
 		locale: localeSchema
 	};
@@ -212,6 +238,7 @@ export const pushRoutes = <UserType>({
 		body: registrationBody
 	};
 	const removalBody = t.Object({
+		expectedRevision: t.String({ maxLength: 128, minLength: 1 }),
 		installationId: t.String({ maxLength: 128, minLength: 1 })
 	});
 	const removalOptions: {
@@ -292,7 +319,11 @@ export const pushRoutes = <UserType>({
 				if (!pushPrincipal)
 					return status('Unauthorized', 'User is not authenticated');
 
-				return (await remove(body.installationId, pushPrincipal))
+				return (await remove(
+					body.installationId,
+					body.expectedRevision,
+					pushPrincipal
+				))
 					? { removed: true as const }
 					: status('Conflict', {
 							code: 'installation-ownership' as const
@@ -306,7 +337,11 @@ export const pushRoutes = <UserType>({
 				if (!pushPrincipal)
 					return status('Unauthorized', 'User is not authenticated');
 
-				return (await remove(body.installationId, pushPrincipal))
+				return (await remove(
+					body.installationId,
+					body.expectedRevision,
+					pushPrincipal
+				))
 					? { removed: true as const }
 					: status('Conflict', {
 							code: 'installation-ownership' as const

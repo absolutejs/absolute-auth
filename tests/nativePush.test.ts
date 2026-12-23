@@ -48,7 +48,8 @@ const fixture = async ({
 
 						return {
 							installationId:
-								input.installationId ?? 'server-installation-1'
+								input.installationId ?? 'server-installation-1',
+							subscription: { revision: 'rev' }
 						};
 					},
 					removeInstallation: async (input) => {
@@ -56,6 +57,7 @@ const fixture = async ({
 						removed.push(input);
 					}
 				},
+				route: (_, platform) => `${platform}:test`,
 				tenant: (principal) => principal.user.organizationId,
 				topics: () => ['incidents', 'incidents']
 			}
@@ -98,12 +100,14 @@ describe('push registration', () => {
 		expect(response.status).toBe(200);
 		expect(await response.json()).toEqual({
 			installationId: 'server-installation-1',
-			registered: true
+			registered: true,
+			revision: 'rev'
 		});
 		expect(harness.registered).toEqual([
 			{
 				locale: 'en-US',
 				platform: 'fcm',
+				route: 'fcm:test',
 				tenant: 'tenant-server',
 				token: 'raw-provider-token',
 				topics: ['incidents'],
@@ -126,6 +130,7 @@ describe('push registration', () => {
 		expect(harness.registered).toEqual([
 			{
 				platform: 'webpush',
+				route: 'webpush:test',
 				subscription: {
 					endpoint: 'https://push.example/subscription-1',
 					keys: { auth: 'auth-key', p256dh: 'p256dh-key' }
@@ -152,9 +157,28 @@ describe('push registration', () => {
 		]);
 	});
 
+	test('rejects unversioned updates and removals', async () => {
+		const harness = await fixture();
+		expect(
+			(
+				await harness.request('POST', {
+					installationId: 'other',
+					platform: 'apns',
+					token: 't'
+				})
+			).status
+		).toBe(409);
+		expect(
+			(await harness.request('DELETE', { installationId: 'other' }))
+				.status
+		).toBe(422);
+		expect(harness.registered).toEqual([]);
+		expect(harness.removed).toEqual([]);
+	});
 	test('removes only the authenticated installation identity', async () => {
 		const harness = await fixture();
 		const response = await harness.request('DELETE', {
+			expectedRevision: 'rev',
 			installationId: 'server-installation-1',
 			tenant: 'attacker-tenant',
 			userId: 'attacker'
@@ -162,6 +186,7 @@ describe('push registration', () => {
 		expect(response.status).toBe(200);
 		expect(harness.removed).toEqual([
 			{
+				expectedRevision: 'rev',
 				installationId: 'server-installation-1',
 				tenant: 'tenant-server',
 				userId: 'user-42'
@@ -174,6 +199,7 @@ describe('push registration', () => {
 		const response = await harness.request(
 			'POST',
 			{
+				expectedRevision: 'rev',
 				installationId: 'server-installation-1',
 				platform: 'apns',
 				token: 'raw-provider-token'
@@ -189,6 +215,7 @@ describe('push registration', () => {
 		ownershipError.name = 'PushInstallationOwnershipError';
 		const harness = await fixture({ registrationError: ownershipError });
 		const response = await harness.request('POST', {
+			expectedRevision: 'rev',
 			installationId: 'prior-user-installation',
 			platform: 'fcm',
 			token: 'raw-provider-token'
@@ -205,6 +232,7 @@ describe('push registration', () => {
 		ownershipError.name = 'PushInstallationOwnershipError';
 		const harness = await fixture({ removalError: ownershipError });
 		const response = await harness.request('DELETE', {
+			expectedRevision: 'rev',
 			installationId: 'prior-user-installation'
 		});
 
