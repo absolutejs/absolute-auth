@@ -5,6 +5,19 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "Preserve Unicode names and other UTF-8 identity claims during sign-in with Citra 0.32.3",
+					"symbols": [
+						"decodeJWT"
+					]
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.118.1"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "Require scoped durable linked credentials and reviewed migration with PostgreSQL and Neon HTTP stores",
 					"symbols": [
