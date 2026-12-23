@@ -1,4 +1,5 @@
 import type {
+	LinkedAccountOptions,
 	LinkedProviderBinding,
 	LinkedProviderBindingStore,
 	LinkedProviderGrant,
@@ -11,7 +12,10 @@ import { drizzle } from 'drizzle-orm/neon-http';
 import { jsonb, pgTable, text, timestamp, varchar } from 'drizzle-orm/pg-core';
 import type { AnyPgDatabase } from '../stores/postgres';
 import type { OAuth2ConfigurationOptions } from '../types';
-import { createOAuthLinkedProviderCredentialResolver } from './oauthResolver';
+import { createCoordinatedOAuthLinkedProviderCredentialResolver } from './coordinatedResolver';
+import { createNeonLinkedAccountStore } from './accounts';
+import type { SecretCipher } from '../compliance/cipher';
+
 import {
 	watchLinkedProviderBindingStore,
 	watchLinkedProviderGrantStore
@@ -313,22 +317,20 @@ export const createNeonLinkedProviderStores = (databaseUrl: string) => {
 	};
 };
 
-export type CreateNeonOAuthLinkedProviderCredentialResolverOptions = {
+export type CreateNeonOAuthLinkedProviderCredentialResolverOptions = Omit<
+	LinkedAccountOptions,
+	'store' | 'refresh'
+> & {
 	databaseUrl: string;
+	cipher: SecretCipher;
 	providersConfiguration: OAuth2ConfigurationOptions;
-	now?: () => number;
 };
-
-export const createNeonOAuthLinkedProviderCredentialResolver = async ({
+export const createNeonOAuthLinkedProviderCredentialResolver = ({
 	databaseUrl,
-	now,
-	providersConfiguration
-}: CreateNeonOAuthLinkedProviderCredentialResolverOptions) => {
-	const stores = createNeonLinkedProviderStores(databaseUrl);
-
-	return createOAuthLinkedProviderCredentialResolver({
-		...stores,
-		now,
-		providersConfiguration
+	cipher,
+	...options
+}: CreateNeonOAuthLinkedProviderCredentialResolverOptions) =>
+	createCoordinatedOAuthLinkedProviderCredentialResolver({
+		...options,
+		store: createNeonLinkedAccountStore({ cipher, databaseUrl })
 	});
-};

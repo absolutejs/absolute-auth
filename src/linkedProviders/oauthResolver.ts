@@ -14,6 +14,7 @@ import type { OAuth2ConfigurationOptions } from '../types';
 import { createLinkedProviderCredentialResolver } from './resolver';
 
 export type CreateOAuthLinkedProviderCredentialResolverOptions = {
+	synthetic: true;
 	grantStore: LinkedProviderGrantStore;
 	bindingStore: LinkedProviderBindingStore;
 	providersConfiguration: OAuth2ConfigurationOptions;
@@ -40,14 +41,18 @@ const parseExpiresInSeconds = (expiresIn: unknown) => {
 	return Number.NaN;
 };
 
-const getExpiresAt = (tokenResponse: Record<string, unknown>) => {
+const getExpiresAt = (
+	tokenResponse: Record<string, unknown>,
+	startedAt: number
+) => {
 	const expiresInSeconds = parseExpiresInSeconds(tokenResponse.expires_in);
 
+	if (tokenResponse.expires_in === undefined) return undefined;
 	if (!Number.isFinite(expiresInSeconds) || expiresInSeconds <= 0) {
-		return undefined;
+		throw new Error('Invalid linked provider expiry');
 	}
 
-	return Date.now() + expiresInSeconds * 1000;
+	return startedAt + expiresInSeconds * 1000;
 };
 
 const buildClientEntry = (
@@ -77,6 +82,7 @@ const buildClientEntry = (
 };
 
 export const createOAuthLinkedProviderCredentialResolver = async ({
+	synthetic,
 	bindingStore,
 	grantStore,
 	now,
@@ -94,6 +100,8 @@ export const createOAuthLinkedProviderCredentialResolver = async ({
 		bindingStore,
 		grantStore,
 		now,
+		refreshAccessTokenLease: oauthRefresh(providersConfiguration),
+		synthetic,
 		loadAccessTokenLease: async (grant) =>
 			grant.accessTokenCiphertext
 				? {
@@ -102,109 +110,113 @@ export const createOAuthLinkedProviderCredentialResolver = async ({
 						grantedScopes: grant.grantedScopes,
 						tokenType: grant.tokenType
 					}
-				: null,
-		refreshAccessTokenLease: async (grant) => {
-			if (!grant.refreshTokenCiphertext) {
-				throw new LinkedProviderCredentialError(
-					'missing_refresh_token',
-					'reconnect',
-					'Authorization cannot renew automatically. Reconnect your account.'
-				);
-			}
-			if (!isValidProviderOption(grant.authProviderKey)) {
-				throw new LinkedProviderCredentialError(
-					'unsupported_provider',
-					'configuration',
-					'This provider cannot renew the connection. Contact support.'
-				);
-			}
-
-			const providerKey = grant.authProviderKey;
-			const providerClientName =
-				typeof grant.metadata?.providerClient === 'string' &&
-				grant.metadata.providerClient.trim().length > 0
-					? grant.metadata.providerClient.trim()
-					: undefined;
-			const resolvedProviderClientConfiguration =
-				resolveProviderClientConfiguration({
-					clientName: providerClientName,
-					providerName: providerKey,
-					providersConfiguration
-				});
-			if (
-				'error' in resolvedProviderClientConfiguration ||
-				!resolvedProviderClientConfiguration.config
-			) {
-				throw new LinkedProviderCredentialError(
-					'provider_configuration',
-					'configuration',
-					'The provider connection is misconfigured. Contact support.'
-				);
-			}
-			const providerClient = await createOAuth2Client(
-				providerKey,
-				resolvedProviderClientConfiguration.config.credentials
-			);
-			if (
-				!providerClient ||
-				!isRefreshableOAuth2Client(providerKey, providerClient)
-			) {
-				throw new LinkedProviderCredentialError(
-					'unsupported_refresh',
-					'configuration',
-					'This provider cannot renew the connection. Contact support.'
-				);
-			}
-
-			// A timed-out exchange may have rotated the token at the provider. Fail
-			// closed instead of racing another refresh with the old refresh token.
-			let timer: ReturnType<typeof setTimeout> | undefined;
-			const tokenResponse = await Promise.race([
-				providerClient.refreshAccessToken(grant.refreshTokenCiphertext),
-				new Promise<never>((_resolve, reject) => {
-					timer = setTimeout(
-						() =>
-							reject(
-								new LinkedProviderCredentialError(
-									'refresh_outcome_unknown',
-									'reconnect',
-									'Authorization renewal timed out. Reconnect your account.'
-								)
-							),
-						20000
-					);
-				})
-			]).finally(() => clearTimeout(timer));
-			const refreshedAt = Date.now();
-			const grantedScopes = getGrantedScopes(
-				Reflect.get(tokenResponse, 'scope'),
-				grant.grantedScopes
-			);
-			const tokenType = Reflect.get(tokenResponse, 'token_type');
-			const refreshedGrant: LinkedProviderGrant = {
-				...grant,
-				accessTokenCiphertext: tokenResponse.access_token,
-				expiresAt: getExpiresAt(tokenResponse),
-				grantedScopes,
-				lastRefreshedAt: refreshedAt,
-				lastRefreshError: undefined,
-				refreshTokenCiphertext:
-					tokenResponse.refresh_token ?? grant.refreshTokenCiphertext,
-				status: 'active' as const,
-				tokenType:
-					typeof tokenType === 'string' ? tokenType : grant.tokenType,
-				updatedAt: refreshedAt
-			};
-
-			return {
-				grant: refreshedGrant,
-				lease: {
-					accessToken: refreshedGrant.accessTokenCiphertext ?? '',
-					expiresAt: refreshedGrant.expiresAt,
-					grantedScopes: refreshedGrant.grantedScopes,
-					tokenType: refreshedGrant.tokenType
-				}
-			};
-		}
+				: null
 	});
 };
+
+export const oauthRefresh =
+	(providersConfiguration: OAuth2ConfigurationOptions) =>
+	async (grant: LinkedProviderGrant) => {
+		if (!grant.refreshTokenCiphertext) {
+			throw new LinkedProviderCredentialError(
+				'missing_refresh_token',
+				'reconnect',
+				'Authorization cannot renew automatically. Reconnect your account.'
+			);
+		}
+		if (!isValidProviderOption(grant.authProviderKey)) {
+			throw new LinkedProviderCredentialError(
+				'unsupported_provider',
+				'configuration',
+				'This provider cannot renew the connection. Contact support.'
+			);
+		}
+
+		const providerKey = grant.authProviderKey;
+		const providerClientName =
+			typeof grant.metadata?.providerClient === 'string' &&
+			grant.metadata.providerClient.trim().length > 0
+				? grant.metadata.providerClient.trim()
+				: undefined;
+		const resolvedProviderClientConfiguration =
+			resolveProviderClientConfiguration({
+				clientName: providerClientName,
+				providerName: providerKey,
+				providersConfiguration
+			});
+		if (
+			'error' in resolvedProviderClientConfiguration ||
+			!resolvedProviderClientConfiguration.config
+		) {
+			throw new LinkedProviderCredentialError(
+				'provider_configuration',
+				'configuration',
+				'The provider connection is misconfigured. Contact support.'
+			);
+		}
+		const providerClient = await createOAuth2Client(
+			providerKey,
+			resolvedProviderClientConfiguration.config.credentials
+		);
+		if (
+			!providerClient ||
+			!isRefreshableOAuth2Client(providerKey, providerClient)
+		) {
+			throw new LinkedProviderCredentialError(
+				'unsupported_refresh',
+				'configuration',
+				'This provider cannot renew the connection. Contact support.'
+			);
+		}
+
+		// A timed-out exchange may have rotated the token at the provider. Fail
+		// closed instead of racing another refresh with the old refresh token.
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const startedAt = Date.now();
+		const tokenResponse = await Promise.race([
+			providerClient.refreshAccessToken(grant.refreshTokenCiphertext),
+			new Promise<never>((_resolve, reject) => {
+				timer = setTimeout(
+					() =>
+						reject(
+							new LinkedProviderCredentialError(
+								'refresh_outcome_unknown',
+								'reconnect',
+								'Authorization renewal timed out. Reconnect your account.'
+							)
+						),
+					20000
+				);
+			})
+		]).finally(() => clearTimeout(timer));
+		const refreshedAt = Date.now();
+		const grantedScopes = getGrantedScopes(
+			Reflect.get(tokenResponse, 'scope'),
+			grant.grantedScopes
+		);
+		const tokenType = Reflect.get(tokenResponse, 'token_type');
+		const refreshedGrant: LinkedProviderGrant = {
+			...grant,
+			accessTokenCiphertext: tokenResponse.access_token,
+			expiresAt: getExpiresAt(tokenResponse, startedAt),
+			grantedScopes,
+			lastRefreshedAt: refreshedAt,
+			lastRefreshError: undefined,
+			refreshTokenCiphertext:
+				tokenResponse.refresh_token ?? grant.refreshTokenCiphertext,
+			status: 'active' as const,
+			tokenType:
+				typeof tokenType === 'string' ? tokenType : grant.tokenType,
+			updatedAt: refreshedAt
+		};
+
+		return {
+			grant: refreshedGrant,
+			lease: {
+				accessToken: refreshedGrant.accessTokenCiphertext ?? '',
+				expiresAt: refreshedGrant.expiresAt,
+				grantedScopes: refreshedGrant.grantedScopes,
+				tokenType: refreshedGrant.tokenType
+			}
+		};
+	};

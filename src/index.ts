@@ -1390,3 +1390,8 @@ export {
 export * from './reauthentication';
 
 export { normalizeEmailAddress } from './emailAddress';
+export * from './linkedProviders/accounts';
+export {
+	reviewLinkedAccount,
+	createScopedLinkedResolver
+} from '@absolutejs/linked-providers';

@@ -37,6 +37,7 @@ describe('Neon linked account refresh', () => {
 			]
 		});
 		const resolver = await createOAuthLinkedProviderCredentialResolver({
+			synthetic: true,
 			...stores,
 			providersConfiguration: {
 				neon: createNeonProviderConfiguration({

@@ -29,7 +29,7 @@ are never implicit. Do not infer an email or organization from the subject.
 The existing built-in provider authorization, callback, profile, refresh and revoke
 routes handle this definition. An account connection is separate from signing the
 customer into your application; enforce your application's account-linking policy.
-The generic `createOAuthLinkedProviderCredentialResolver` recognizes Neon through
+The generic `createCoordinatedOAuthLinkedProviderCredentialResolver` recognizes Neon through
 Citra's built-in provider registry, including background token renewal.
 This preset alone does not
 provide a resource picker, database provisioning, secret delivery or browser

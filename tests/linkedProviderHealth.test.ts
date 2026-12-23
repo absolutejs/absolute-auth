@@ -65,6 +65,7 @@ const resolverRefreshingWith = (message: string) => {
 	});
 
 	return createLinkedProviderCredentialResolver({
+		synthetic: true,
 		...stores,
 		loadAccessTokenLease: (stored) => ({
 			accessToken: stored.accessTokenCiphertext ?? '',

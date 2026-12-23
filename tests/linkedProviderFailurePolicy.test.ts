@@ -42,6 +42,7 @@ const resolverFor = (failurePolicy?: 'latch' | 'record') => {
 	return {
 		...stores,
 		resolver: createLinkedProviderCredentialResolver({
+			synthetic: true,
 			...stores,
 			...(failurePolicy ? { failurePolicy } : {}),
 			loadAccessTokenLease: (stored) => ({

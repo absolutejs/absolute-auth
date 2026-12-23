@@ -5,7 +5,7 @@
     "": {
       "name": "@absolutejs/auth",
       "dependencies": {
-        "@absolutejs/linked-providers": ">=0.0.12 <0.1.0",
+        "@absolutejs/linked-providers": "0.1.0",
         "@absolutejs/manifest": "^0.10.0",
         "@neondatabase/serverless": ">=1.0.0 <2.0.0",
         "@opentelemetry/api": ">=1.9.1 <2.0.0",
@@ -101,7 +101,7 @@
 
     "@absolutejs/http": ["@absolutejs/http@0.0.1", "", {}, "sha512-RDdLerIjSDlFcNAsAJR7C7cXnSpVGBtls1+ieaPyW98SmLEgayeCHwn73oFvy7pY0KG2WwiyApgwMWGuvugBug=="],
 
-    "@absolutejs/linked-providers": ["@absolutejs/linked-providers@0.0.12", "", { "peerDependencies": { "@absolutejs/health": ">=0.6.0 <0.8.0" }, "optionalPeers": ["@absolutejs/health"] }, "sha512-v9vkdQy0G5f9l3kAJORyFxd+HiF19iDeJx3FPHdFaENWmPXC8S5ELp1JF32g1EhvuqFlNx60xYi/GuuGdT/LkA=="],
+    "@absolutejs/linked-providers": ["@absolutejs/linked-providers@0.1.0", "", { "peerDependencies": { "@absolutejs/health": ">=0.6.0 <0.8.0" }, "optionalPeers": ["@absolutejs/health"] }, "sha512-2LdrJbbIqtTljsESW8QawGSiZVubVrfgnrOi5G1ekSUwK29DzDSugz8j3IjyyOYprnJ2U+0RT6zzsAFOg4zB5A=="],
 
     "@absolutejs/manifest": ["@absolutejs/manifest@0.10.0", "", { "peerDependencies": { "typebox": ">=1.3.0 <2" }, "bin": { "absolute-manifest": "dist/cli.js" } }, "sha512-aBzi7PPFfEl51DdJfB2XXT5KHBiLlB0KeNHsU68XnfeqZmjOtFdxlcxYjbGep94sDTCgAbapNLCT+D4azDL5Eg=="],
 
@@ -736,6 +736,8 @@
     "zimmerframe": ["zimmerframe@1.1.4", "", {}, "sha512-B58NGBEoc8Y9MWWCQGl/gq9xBCe4IiKM0a2x7GZdQKOW5Exr8S1W24J6OgM1njK8xCRGvAJIL/MxXHf6SkmQKQ=="],
 
     "zustand": ["zustand@5.0.13", "", { "peerDependencies": { "@types/react": ">=18.0.0", "immer": ">=9.0.6", "react": ">=18.0.0", "use-sync-external-store": ">=1.2.0" }, "optionalPeers": ["@types/react", "immer", "react", "use-sync-external-store"] }, "sha512-efI2tVaVQPqtOh114loML/Z80Y4NP3yc+Ff0fYiZJPauNeWZeIp/bRFD7I9bfmCOYBh/PHxlglQ9+wvlwnPikQ=="],
+
+    "@absolutejs/auth/@absolutejs/linked-providers": ["@absolutejs/linked-providers@0.0.12", "", { "peerDependencies": { "@absolutejs/health": ">=0.6.0 <0.8.0" }, "optionalPeers": ["@absolutejs/health"] }, "sha512-v9vkdQy0G5f9l3kAJORyFxd+HiF19iDeJx3FPHdFaENWmPXC8S5ELp1JF32g1EhvuqFlNx60xYi/GuuGdT/LkA=="],
 
     "@absolutejs/auth/citra": ["citra@0.31.0", "", {}, "sha512-cxUaG19X5O41DIc0B9ASg46Auut+oTelpSCsZTtJ+yOpgq/C6iJIJPQvg8mKJZxYVNjxhAi2O+o47Mkq0kXZmw=="],
 

@@ -33,6 +33,7 @@ export type OAuthLinkedProviderAccountStore = {
 };
 
 export type CreateOAuthAccountLinkedProviderCredentialResolverOptions = {
+	synthetic: true;
 	accountStore: OAuthLinkedProviderAccountStore;
 	providersConfiguration: OAuth2ConfigurationOptions;
 	now?: () => number;
@@ -109,6 +110,7 @@ const accountStatusForBinding = (
 };
 
 export const createOAuthAccountLinkedProviderCredentialResolver = async ({
+	synthetic,
 	accountStore,
 	now,
 	providersConfiguration
@@ -159,6 +161,7 @@ export const createOAuthAccountLinkedProviderCredentialResolver = async ({
 	return createOAuthLinkedProviderCredentialResolver({
 		bindingStore,
 		grantStore,
+		synthetic,
 		...(now ? { now } : {}),
 		providersConfiguration
 	});

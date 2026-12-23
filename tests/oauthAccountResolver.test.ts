@@ -39,7 +39,8 @@ describe('OAuth-account linked-provider resolver', () => {
 		const resolver =
 			await createOAuthAccountLinkedProviderCredentialResolver({
 				accountStore: store,
-				providersConfiguration: {}
+				providersConfiguration: {},
+				synthetic: true
 			});
 		const credential = await resolver.resolveCredential({
 			connectorProvider: 'github',
@@ -74,6 +75,7 @@ describe('OAuth-account linked-provider resolver', () => {
 			await createOAuthAccountLinkedProviderCredentialResolver({
 				accountStore: store,
 				providersConfiguration: {},
+				synthetic: true,
 				now: () => FAILURE_TIME
 			});
 		const credential = await resolver.resolveCredential({

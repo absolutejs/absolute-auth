@@ -19,6 +19,7 @@ export type LinkedProviderRefreshResult = {
 };
 
 export type CreateLinkedProviderCredentialResolverOptions = {
+	synthetic: true;
 	grantStore: LinkedProviderGrantStore;
 	bindingStore: LinkedProviderBindingStore;
 	loadAccessTokenLease: (
@@ -424,4 +425,14 @@ const resolverFor = ({
 // (linked_providers_tokens and linked_providers_provider).
 export const createLinkedProviderCredentialResolver = (
 	options: CreateLinkedProviderCredentialResolverOptions
-) => watchLinkedProviderResolver(resolverFor(options));
+) => {
+	if (options.synthetic !== true)
+		throw new Error(
+			'Use a scoped linked account store for live credentials'
+		);
+
+	return watchLinkedProviderResolver({
+		...resolverFor(options),
+		mode: 'synthetic'
+	});
+};

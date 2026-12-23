@@ -543,22 +543,13 @@ enabling workers: the base grant store's ordinary upsert is not a refresh/revoca
 compare-and-swap protocol. Removing a grant locally is distinct from revoking an
 entire provider application consent, which can affect other connections.
 
-### Coordinated background credentials (0.88.0)
+### Scoped background credentials (0.118)
 
-Use `createCoordinatedOAuthLinkedProviderCredentialResolver({ transaction, cipher,
-providersConfiguration })` for background workers. Supply an **interactive Postgres
-transaction callback** yielding a Drizzle database, not a Neon HTTP batch. Renewal
-and failure reporting lock the grant row; `createLinkedProviderGrantStore(tx)`
-removal takes the same lock before deleting bindings. Reauthorization must lock
-that grant before reading/preserving a prior refresh token. Never resurrect an old
-ID with a separate upsert. Owner and binding association are checked on every lease.
+Install LINKED_ACCOUNT_SQL in a trusted schema with restricted database roles. Use createPostgresLinkedAccountStore with a parameterized query returning rows, or createNeonLinkedAccountStore with a server-side databaseUrl. Both require a SecretCipher backed by a host key outside storage. Use the primary for all reads. Keep the audit table append-only. Run bash tests/verifyLinked.sh for a disposable PostgreSQL drill with an offline Neon transport.
 
-Call provider actions only after `getAccessToken` resolves: refresh is committed
-independently, including safe failure states. Permanent invalid grants and ambiguous
-20-second renewal timeouts require reconnection. Transactions cannot make the provider
-exchange atomic with the database: a process crash after external rotation may still
-require reconnecting. An already dispatched provider request cannot be recalled by
-local disconnect. Provider-wide consent revocation remains a separate explicit action.
+Stop legacy writers. Reconcile each tenant, owner, account, grant and binding offline. Use reviewLinkedAccount with independent verification to adopt active credentials once at expected revision zero. Require new authorization if identity, prior rotation or scope history is uncertain. Do not authorize the same provider grant under multiple IDs. Legacy stores remain available for migration. Uncoordinated resolvers require synthetic: true and are for offline tests only.
+
+Use createCoordinatedOAuthLinkedProviderCredentialResolver with store, providersConfiguration, verified scope, maxLeaseMs and live authorize. The Neon factory accepts databaseUrl and cipher instead of store. Resolve once per lease. Pending claims survive worker loss. Verify the exact claim, stopped workers and rotated credentials before recovery or revoke and authorize afresh. Never retry uncertain refreshes. Local revocation cannot recall a dispatched request. Revoke provider access independently.
 
 ## Several ways to sign in to one account
 

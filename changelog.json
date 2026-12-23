@@ -5,6 +5,30 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "Require scoped durable linked credentials and reviewed migration with PostgreSQL and Neon HTTP stores",
+					"symbols": [
+						"createScopedLinkedResolver",
+						"reviewLinkedAccount",
+						"LINKED_ACCOUNT_SQL",
+						"createNeonLinkedAccountStore",
+						"createPostgresLinkedAccountStore",
+						"LinkedAccountQuery",
+						"createCoordinatedOAuthLinkedProviderCredentialResolver",
+						"createNeonOAuthLinkedProviderCredentialResolver",
+						"createLinkedProviderCredentialResolver",
+						"createOAuthAccountLinkedProviderCredentialResolver",
+						"createOAuthLinkedProviderCredentialResolver",
+						"CreateLinkedProviderCredentialResolverOptions"
+					]
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.118.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Linked provider health: auth's resolvers, Postgres grant and binding stores, and encrypted grant store now record to @absolutejs/linked-providers/health, so createLinkedProvidersHealthChecks() reports token refreshes (a misconfigured provider client fails at once; a revoked account never counts), reported provider failures, store outages and token decryption with no wiring",
 					"symbols": [

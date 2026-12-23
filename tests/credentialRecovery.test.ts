@@ -51,6 +51,7 @@ describe('credential refresh recovery', () => {
 	test('missing refresh token requires reconnect and persists safe failure', async () => {
 		const state = stores();
 		const resolver = await createOAuthLinkedProviderCredentialResolver({
+			synthetic: true,
 			...state,
 			providersConfiguration: {}
 		});
@@ -71,6 +72,7 @@ describe('credential refresh recovery', () => {
 		const state = stores();
 		let fail = true;
 		const resolver = createLinkedProviderCredentialResolver({
+			synthetic: true,
 			...state,
 			loadAccessTokenLease: () => null,
 			now: () => 100,
@@ -116,6 +118,7 @@ describe('credential refresh recovery', () => {
 	] as const)('%s has recovery %s', async (code, recovery) => {
 		const state = stores();
 		const resolver = createLinkedProviderCredentialResolver({
+			synthetic: true,
 			...state,
 			loadAccessTokenLease: () => null,
 			refreshAccessTokenLease: async () => {
@@ -134,6 +137,7 @@ describe('credential refresh recovery', () => {
 test('forged owner and rebound credentials cannot obtain tokens or report failures', async () => {
 	const state = stores();
 	const resolver = createLinkedProviderCredentialResolver({
+		synthetic: true,
 		...state,
 		loadAccessTokenLease: () => ({
 			accessToken: 'secret',
