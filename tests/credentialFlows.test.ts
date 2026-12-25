@@ -479,6 +479,35 @@ describe('registration session behavior', () => {
 		expect(users.has('retry@example.com')).toBe(true);
 	});
 
+	test('never lets the password of an unfinished sign-up into an account made another way', async () => {
+		const { app, sent, users, work } = buildHarness({
+			requireEmailVerification: true
+		});
+		const email = 'jude@example.com';
+		const logIn = (password: string) =>
+			postJson(app, '/auth/login', { email, password });
+		await registerUser(app, email, 'chosen by a stranger');
+		// Then the real person arrives through Google, their company or a directory.
+		users.set(email, { email, sub: 'user:jude' });
+
+		const confirmed = await postJson(app, '/auth/verify-email', {
+			token: sent[0]?.token ?? ''
+		});
+		expect(confirmed.status).toBe(409);
+		expect((await logIn('chosen by a stranger')).ok).toBe(false);
+
+		// The owner of the inbox can still choose a password of their own.
+		await postJson(app, '/auth/reset-password/request', { email });
+		await work.drain();
+		expect(sent.at(-1)?.type).toBe('reset_password');
+		await postJson(app, '/auth/reset-password', {
+			password: 'chosen by jude',
+			token: sent.at(-1)?.token ?? ''
+		});
+		expect((await logIn('chosen by a stranger')).ok).toBe(false);
+		expect((await logIn('chosen by jude')).ok).toBe(true);
+	});
+
 	test('passes extra signup fields through to onCreateCredentialUser', async () => {
 		let captured: Record<string, unknown> | undefined;
 		const config: CredentialsConfig<TestUser> = {
