@@ -4,7 +4,7 @@ import { runMigrations, type RunMigrationsOptions } from './migrations/runner';
 
 export type BunMigrationsOptions = Pick<
 	RunMigrationsOptions,
-	'blocks' | 'log'
+	'blocks' | 'log' | 'tenancy'
 > & {
 	databaseUrl: string;
 };
@@ -13,7 +13,8 @@ export type BunMigrationsOptions = Pick<
 export const runBunMigrations = async ({
 	databaseUrl,
 	blocks,
-	log
+	log,
+	tenancy
 }: BunMigrationsOptions) => {
 	if (!/^postgres(?:ql)?:\/\//u.test(databaseUrl))
 		throw new Error('runBunMigrations requires a PostgreSQL database URL');
@@ -31,7 +32,8 @@ export const runBunMigrations = async ({
 						)
 					})
 				},
-				log
+				log,
+				tenancy
 			});
 		});
 	} finally {

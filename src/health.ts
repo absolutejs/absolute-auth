@@ -579,6 +579,8 @@ export const createAuthHealthChecks = (
 		() => {
 			const runs = monitor.cleanupRuns();
 			const interval = features.cleanupIntervalMs;
+			if (interval === false)
+				return pass('the host sweeps sessions itself');
 			const last: CleanupRun | undefined = runs.at(-1);
 			const lastSuccess = runs.findLast((run) => run.ok);
 			let row = 0;

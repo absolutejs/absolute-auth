@@ -52,6 +52,35 @@ describe('session cleanup lifecycle', () => {
 		expect(events[0]?.removedUnregisteredSessions.size).toBe(0);
 	});
 
+	test('`cleanupIntervalMs: false` leaves the sweep to the host', async () => {
+		let sweeps = 0;
+		const app = new Elysia()
+			.use(
+				sessionCleanup({
+					authSessionStore: {
+						...unusedStoreMethods,
+						deleteExpired: async () => {
+							sweeps += 1;
+
+							return 0;
+						}
+					},
+					cleanupIntervalMs: false
+				})
+			)
+			.get('/cleanup', async ({ cleanupSessions }) => {
+				await cleanupSessions();
+
+				return 'ok';
+			})
+			.listen(0);
+		await Bun.sleep(20);
+		expect(sweeps).toBe(0);
+		await app.handle(new Request('http://localhost/cleanup'));
+		expect(sweeps).toBe(1);
+		await app.stop();
+	});
+
 	/* Elysia 2.0.0-rc.0 removed the setup/cleanup lifecycle the sweep ran on;
 	 * it now follows the server's own onStart and onStop. */
 	test('sweeps on an interval while the server runs, and stops with it', async () => {

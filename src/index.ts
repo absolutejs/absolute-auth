@@ -900,6 +900,12 @@ export {
 } from './credentials/postgresCredentialStore';
 export { createNeonDatabase } from './stores/postgres';
 export type { AnyPgDatabase } from './stores/postgres';
+export { createTenantDatabase, TENANT_SETTING } from './tenants/database';
+export {
+	checkTenantIsolation,
+	type TenantIsolationReport
+} from './tenants/isolation';
+export type { SharedBlockName } from './tenants/migrations';
 
 export * from './mfa/config';
 export * from './mfa/types';

@@ -15,7 +15,7 @@ import type { AuthSessionStore } from './types';
 
 type SessionCleanupProps<UserType> = {
 	authSessionStore?: AuthSessionStore<UserType>;
-	cleanupIntervalMs?: number;
+	cleanupIntervalMs?: number | false;
 	maxSessions?: number;
 	onSessionCleanup?: OnSessionCleanup<UserType>;
 	/** Records each scheduled sweep for `@absolutejs/auth/health`. */
@@ -38,6 +38,7 @@ export const sessionCleanup = <UserType>({
 	return new Elysia({ name: 'sessionCleanup' })
 		.use(sessionStore(sessionState, unregisteredSessionState))
 		.onStart(() => {
+			if (cleanupIntervalMs === false) return;
 			/* A sweep that throws is logged and recorded, never left as an
 			 * unhandled rejection: a store that is down for one sweep is
 			 * tried again at the next. */

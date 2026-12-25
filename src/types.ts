@@ -492,7 +492,9 @@ export type AuthConfig<UserType> = {
 	revokeRoute?: RouteString;
 	signoutRoute?: RouteString;
 	statusRoute?: RouteString;
-	cleanupIntervalMs?: number;
+	/** How often this instance sweeps expired sessions. `false` leaves it to the host,
+	 *  which one process serving many tenants needs: one sweep, not one per tenant. */
+	cleanupIntervalMs?: number | false;
 	maxSessions?: number;
 	sessionDurationMs?: number;
 	authSessionStore?: AuthSessionStore<NoInfer<UserType>>;

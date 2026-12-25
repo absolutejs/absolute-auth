@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { Elysia } from 'elysia';
 import { createInMemoryCredentialStore } from '../src/credentials/inMemoryCredentialStore';
 import { auth } from '../src/index';
@@ -224,12 +224,14 @@ describe('Studio test sessions: attacks (docs/plans/STUDIO_AI_TEST_ACCOUNT_PLAN.
 	});
 
 	test('A14: the session ends at its duration', async () => {
-		const { app } = await buildApp({ sessionDurationMs: 50 });
+		const { app } = await buildApp({ sessionDurationMs: 60_000 });
 		const { body, signature } = signed('session', 'coach');
 		const cookie = cookieFrom(await send(app, body, signature));
 		expect((await dashboard(app, cookie)).status).toBe(200);
-		await Bun.sleep(80);
-		expect((await dashboard(app, cookie)).status).not.toBe(200);
+		setSystemTime(Date.now() + 61_000);
+		const { status } = await dashboard(app, cookie);
+		setSystemTime();
+		expect(status).not.toBe(200);
 	});
 
 	test('A14: Remove deletes every test user', async () => {

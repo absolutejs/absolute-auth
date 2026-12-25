@@ -1,0 +1,754 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`the shared tables match what 0001_init released 1`] = `
+"CREATE TABLE IF NOT EXISTS "auth_known_devices" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"device_id" varchar(255) NOT NULL,
+	"first_seen_at_ms" bigint NOT NULL,
+	"label" varchar(255),
+	"last_seen_at_ms" bigint NOT NULL,
+	"trusted" boolean NOT NULL DEFAULT false,
+	"user_id" varchar(255) NOT NULL,
+	PRIMARY KEY ("tenant_id", "user_id", "device_id")
+);
+ALTER TABLE "auth_known_devices" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_known_devices" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_known_devices";
+CREATE POLICY "tenant_isolation" ON "auth_known_devices" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_login_history" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"attempt_id" varchar(255) NOT NULL,
+	"country" varchar(255),
+	"device_id" varchar(255) NOT NULL,
+	"ip_address" varchar(255),
+	"latitude" double precision,
+	"longitude" double precision,
+	"outcome" varchar(255) NOT NULL,
+	"timestamp_ms" bigint NOT NULL,
+	"user_id" varchar(255) NOT NULL,
+	PRIMARY KEY ("tenant_id", "attempt_id")
+);
+ALTER TABLE "auth_login_history" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_login_history" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_login_history";
+CREATE POLICY "tenant_isolation" ON "auth_login_history" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_agent_registrations" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"agent_id" varchar(255) NOT NULL,
+	"allowed_scopes" jsonb NOT NULL DEFAULT '[]'::jsonb,
+	"client_id" varchar(255),
+	"created_at_ms" bigint NOT NULL,
+	"metadata" jsonb,
+	"name" varchar(255) NOT NULL,
+	"status" varchar(16) NOT NULL,
+	"updated_at_ms" bigint NOT NULL,
+	PRIMARY KEY ("tenant_id", "agent_id"),
+	UNIQUE ("tenant_id", "client_id")
+);
+ALTER TABLE "auth_agent_registrations" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_agent_registrations" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_agent_registrations";
+CREATE POLICY "tenant_isolation" ON "auth_agent_registrations" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_agent_delegations" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"agent_id" varchar(255) NOT NULL,
+	"authorization_details" jsonb,
+	"created_at_ms" bigint NOT NULL,
+	"delegation_id" varchar(255) NOT NULL,
+	"expires_at_ms" bigint,
+	"organization_id" varchar(255),
+	"scopes" jsonb NOT NULL DEFAULT '[]'::jsonb,
+	"status" varchar(16) NOT NULL,
+	"updated_at_ms" bigint NOT NULL,
+	"user_id" varchar(255) NOT NULL,
+	PRIMARY KEY ("tenant_id", "delegation_id")
+);
+ALTER TABLE "auth_agent_delegations" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_agent_delegations" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_agent_delegations";
+CREATE POLICY "tenant_isolation" ON "auth_agent_delegations" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_agent_identity_registrations" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"agent_id" varchar(255) NOT NULL,
+	"claim_attempt" jsonb,
+	"claim_attempt_token_hash" varchar(255),
+	"claim_expires_at_ms" bigint NOT NULL,
+	"claim_token_hash" varchar(255) NOT NULL,
+	"created_at_ms" bigint NOT NULL,
+	"expires_at_ms" bigint NOT NULL,
+	"kind" varchar(32) NOT NULL,
+	"last_polled_at_ms" bigint,
+	"login_hint" varchar(255),
+	"registration_id" varchar(255) NOT NULL,
+	"status" varchar(16) NOT NULL,
+	"updated_at_ms" bigint NOT NULL,
+	"upstream_client_id" varchar(255),
+	"upstream_issuer" varchar(255),
+	"upstream_subject" varchar(255),
+	"user_id" varchar(255),
+	"version" integer NOT NULL,
+	PRIMARY KEY ("tenant_id", "registration_id"),
+	UNIQUE ("tenant_id", "agent_id"),
+	UNIQUE ("tenant_id", "claim_attempt_token_hash"),
+	UNIQUE ("tenant_id", "claim_token_hash")
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "auth_agent_identity_upstream_unique" ON "auth_agent_identity_registrations" ("tenant_id", "upstream_issuer", "upstream_subject", "upstream_client_id");
+ALTER TABLE "auth_agent_identity_registrations" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_agent_identity_registrations" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_agent_identity_registrations";
+CREATE POLICY "tenant_isolation" ON "auth_agent_identity_registrations" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_access_tokens" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"client_id" varchar(255) NOT NULL,
+	"created_at_ms" bigint NOT NULL,
+	"expires_at_ms" bigint NOT NULL,
+	"hashed_token" varchar(255) NOT NULL,
+	"owner_id" varchar(255),
+	"scopes" text[] NOT NULL,
+	"token_id" varchar(255) NOT NULL,
+	PRIMARY KEY ("tenant_id", "token_id")
+);
+ALTER TABLE "auth_access_tokens" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_access_tokens" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_access_tokens";
+CREATE POLICY "tenant_isolation" ON "auth_access_tokens" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_api_clients" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"client_id" varchar(255) NOT NULL,
+	"created_at_ms" bigint NOT NULL,
+	"hashed_secret" varchar(255) NOT NULL,
+	"name" varchar(255) NOT NULL,
+	"owner_id" varchar(255),
+	"scopes" text[] NOT NULL,
+	PRIMARY KEY ("tenant_id", "client_id")
+);
+ALTER TABLE "auth_api_clients" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_api_clients" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_api_clients";
+CREATE POLICY "tenant_isolation" ON "auth_api_clients" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_api_keys" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"created_at_ms" bigint NOT NULL,
+	"expires_at_ms" bigint,
+	"hashed_key" varchar(255) NOT NULL,
+	"key_id" varchar(255) NOT NULL,
+	"last_used_at_ms" bigint,
+	"name" varchar(255) NOT NULL,
+	"owner_id" varchar(255),
+	"prefix" varchar(255) NOT NULL,
+	"scopes" text[] NOT NULL,
+	PRIMARY KEY ("tenant_id", "key_id")
+);
+ALTER TABLE "auth_api_keys" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_api_keys" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_api_keys";
+CREATE POLICY "tenant_isolation" ON "auth_api_keys" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_audit_events" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"at_ms" bigint NOT NULL,
+	"id" varchar(255) NOT NULL,
+	"ip" varchar(64),
+	"metadata_json" jsonb,
+	"organization_id" varchar(255),
+	"type" varchar(64) NOT NULL,
+	"user_id" varchar(255),
+	PRIMARY KEY ("tenant_id", "id")
+);
+ALTER TABLE "auth_audit_events" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_audit_events" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_audit_events";
+CREATE POLICY "tenant_isolation" ON "auth_audit_events" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_credentials" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"created_at_ms" bigint NOT NULL,
+	"email" varchar(320) NOT NULL,
+	"email_verified" boolean NOT NULL DEFAULT false,
+	"organization_id" varchar(255),
+	"password_hash" text NOT NULL,
+	"registration_data" jsonb,
+	"status" varchar(32) NOT NULL DEFAULT 'active',
+	"updated_at_ms" bigint NOT NULL,
+	"user_id" varchar(255),
+	PRIMARY KEY ("tenant_id", "email")
+);
+ALTER TABLE "auth_credentials" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_credentials" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_credentials";
+CREATE POLICY "tenant_isolation" ON "auth_credentials" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_credential_reset_tokens" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"email" varchar(320) NOT NULL,
+	"expires_at_ms" bigint NOT NULL,
+	"token_hash" varchar(255) NOT NULL,
+	PRIMARY KEY ("tenant_id", "token_hash")
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "auth_credential_reset_tokens_email_idx" ON "auth_credential_reset_tokens" ("tenant_id", "email");
+ALTER TABLE "auth_credential_reset_tokens" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_credential_reset_tokens" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_credential_reset_tokens";
+CREATE POLICY "tenant_isolation" ON "auth_credential_reset_tokens" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_credential_verification_tokens" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"email" varchar(320) NOT NULL,
+	"expires_at_ms" bigint NOT NULL,
+	"token_hash" varchar(255) NOT NULL,
+	PRIMARY KEY ("tenant_id", "token_hash")
+);
+ALTER TABLE "auth_credential_verification_tokens" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_credential_verification_tokens" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_credential_verification_tokens";
+CREATE POLICY "tenant_isolation" ON "auth_credential_verification_tokens" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_fga_warrants" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"id" varchar(255) NOT NULL,
+	"relation" varchar(255) NOT NULL,
+	"resource_id" varchar(255) NOT NULL,
+	"resource_type" varchar(255) NOT NULL,
+	"subject_id" varchar(255) NOT NULL,
+	"subject_relation" varchar(255),
+	"subject_type" varchar(255) NOT NULL,
+	PRIMARY KEY ("tenant_id", "id")
+);
+ALTER TABLE "auth_fga_warrants" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_fga_warrants" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_fga_warrants";
+CREATE POLICY "tenant_isolation" ON "auth_fga_warrants" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_identities" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"auth_provider" varchar(64) NOT NULL,
+	"created_at" timestamp NOT NULL DEFAULT now(),
+	"id" varchar(512) NOT NULL,
+	"last_used_at" timestamp,
+	"metadata" jsonb DEFAULT '{}'::jsonb,
+	"provider_subject" varchar(320) NOT NULL,
+	"updated_at" timestamp NOT NULL DEFAULT now(),
+	"user_sub" varchar(512) NOT NULL,
+	PRIMARY KEY ("tenant_id", "id")
+);
+CREATE INDEX IF NOT EXISTS "auth_identities_user_idx" ON "auth_identities" ("tenant_id", "user_sub");
+CREATE UNIQUE INDEX IF NOT EXISTS "auth_identities_provider_subject_idx" ON "auth_identities" ("tenant_id", "auth_provider", "provider_subject");
+ALTER TABLE "auth_identities" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_identities" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_identities";
+CREATE POLICY "tenant_isolation" ON "auth_identities" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_lockouts" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"failed_attempts" integer NOT NULL DEFAULT 0,
+	"key" varchar(320) NOT NULL,
+	"locked_until_ms" bigint,
+	"window_started_at_ms" bigint NOT NULL,
+	PRIMARY KEY ("tenant_id", "key")
+);
+ALTER TABLE "auth_lockouts" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_lockouts" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_lockouts";
+CREATE POLICY "tenant_isolation" ON "auth_lockouts" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_mfa_enrollments" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"backup_code_hashes" jsonb NOT NULL DEFAULT '[]'::jsonb,
+	"created_at_ms" bigint NOT NULL,
+	"last_used_at_ms" bigint,
+	"mfa_factors" jsonb,
+	"sms_challenge_id" text,
+	"sms_code_sent_at_ms" bigint,
+	"sms_failed_attempts" smallint NOT NULL DEFAULT 0,
+	"sms_pending_code_expires_at_ms" bigint,
+	"sms_pending_code_hash" text,
+	"sms_pending_factor_id" text,
+	"sms_pending_purpose" text,
+	"sms_phone" varchar(20),
+	"sms_provider_reference" text,
+	"sms_verified" boolean NOT NULL DEFAULT false,
+	"totp_failed_attempts" smallint NOT NULL DEFAULT 0,
+	"totp_secret_ciphertext" text,
+	"totp_verified" boolean NOT NULL DEFAULT false,
+	"updated_at_ms" bigint NOT NULL,
+	"user_id" varchar(255) NOT NULL,
+	PRIMARY KEY ("tenant_id", "user_id")
+);
+ALTER TABLE "auth_mfa_enrollments" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_mfa_enrollments" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_mfa_enrollments";
+CREATE POLICY "tenant_isolation" ON "auth_mfa_enrollments" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_mfa_code_attempts" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"attempts" integer NOT NULL,
+	"factor" text NOT NULL,
+	"user_id" varchar(255) NOT NULL,
+	"window_started_at_ms" bigint NOT NULL,
+	PRIMARY KEY ("tenant_id", "user_id", "factor")
+);
+ALTER TABLE "auth_mfa_code_attempts" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_mfa_code_attempts" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_mfa_code_attempts";
+CREATE POLICY "tenant_isolation" ON "auth_mfa_code_attempts" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_mfa_sms_challenges" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"expires_at_ms" bigint NOT NULL,
+	"scope_key" text NOT NULL,
+	"state" jsonb NOT NULL,
+	"user_id" text NOT NULL,
+	PRIMARY KEY ("tenant_id", "scope_key")
+);
+CREATE INDEX IF NOT EXISTS "auth_mfa_sms_challenges_expiry_idx" ON "auth_mfa_sms_challenges" ("expires_at_ms");
+CREATE INDEX IF NOT EXISTS "auth_mfa_sms_challenges_user_idx" ON "auth_mfa_sms_challenges" ("tenant_id", "user_id");
+ALTER TABLE "auth_mfa_sms_challenges" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_mfa_sms_challenges" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_mfa_sms_challenges";
+CREATE POLICY "tenant_isolation" ON "auth_mfa_sms_challenges" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_oauth_backchannel_auth_requests" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"auth_req_id" varchar(255) NOT NULL,
+	"binding_message" text,
+	"client_id" varchar(255) NOT NULL,
+	"created_at_ms" bigint NOT NULL,
+	"expires_at_ms" bigint NOT NULL,
+	"interval_seconds" bigint NOT NULL,
+	"last_polled_at_ms" bigint,
+	"scopes" text[] NOT NULL,
+	"status" varchar(16) NOT NULL,
+	"user_sub" varchar(255),
+	PRIMARY KEY ("tenant_id", "auth_req_id")
+);
+ALTER TABLE "auth_oauth_backchannel_auth_requests" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_oauth_backchannel_auth_requests" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_oauth_backchannel_auth_requests";
+CREATE POLICY "tenant_isolation" ON "auth_oauth_backchannel_auth_requests" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_oauth_client_assertion_jtis" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"client_id" varchar(255) NOT NULL,
+	"composite_key" varchar(255) NOT NULL,
+	"expires_at_ms" bigint NOT NULL,
+	"jti" varchar(255) NOT NULL,
+	PRIMARY KEY ("tenant_id", "composite_key")
+);
+ALTER TABLE "auth_oauth_client_assertion_jtis" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_oauth_client_assertion_jtis" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_oauth_client_assertion_jtis";
+CREATE POLICY "tenant_isolation" ON "auth_oauth_client_assertion_jtis" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_oauth_client_registration_tokens" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"client_id" varchar(255) NOT NULL,
+	"created_at_ms" bigint NOT NULL,
+	"token_hash" varchar(255) NOT NULL,
+	PRIMARY KEY ("tenant_id", "token_hash")
+);
+ALTER TABLE "auth_oauth_client_registration_tokens" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_oauth_client_registration_tokens" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_oauth_client_registration_tokens";
+CREATE POLICY "tenant_isolation" ON "auth_oauth_client_registration_tokens" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_oauth_clients" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"backchannel_logout_uri" varchar(2048),
+	"client_id" varchar(255) NOT NULL,
+	"hashed_secret" varchar(255),
+	"jwks_json" jsonb,
+	"jwks_uri" varchar(2048),
+	"name" varchar(255) NOT NULL,
+	"post_logout_redirect_uris" text[],
+	"redirect_uris" text[] NOT NULL,
+	"require_pushed_authorization_requests" boolean,
+	"require_signed_request_object" boolean,
+	"scopes" text[] NOT NULL,
+	PRIMARY KEY ("tenant_id", "client_id")
+);
+ALTER TABLE "auth_oauth_clients" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_oauth_clients" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_oauth_clients";
+CREATE POLICY "tenant_isolation" ON "auth_oauth_clients" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_oauth_codes" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"acr" varchar(255),
+	"audience" varchar(2048),
+	"claims_json" jsonb,
+	"client_id" varchar(255) NOT NULL,
+	"code_challenge" varchar(255) NOT NULL,
+	"code_hash" varchar(255) NOT NULL,
+	"created_at_ms" bigint NOT NULL,
+	"dpop_jkt" varchar(255),
+	"expires_at_ms" bigint NOT NULL,
+	"nonce" varchar(255),
+	"redirect_uri" varchar(255) NOT NULL,
+	"scopes" text[] NOT NULL,
+	"user_id" varchar(255) NOT NULL,
+	PRIMARY KEY ("tenant_id", "code_hash")
+);
+ALTER TABLE "auth_oauth_codes" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_oauth_codes" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_oauth_codes";
+CREATE POLICY "tenant_isolation" ON "auth_oauth_codes" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_oauth_device_authorizations" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"audience" varchar(2048),
+	"client_id" varchar(255) NOT NULL,
+	"created_at_ms" bigint NOT NULL,
+	"device_code_hash" varchar(255) NOT NULL,
+	"expires_at_ms" bigint NOT NULL,
+	"interval_seconds" bigint NOT NULL,
+	"scopes" text[] NOT NULL,
+	"status" varchar(16) NOT NULL,
+	"user_code" varchar(16) NOT NULL,
+	"user_sub" varchar(255),
+	PRIMARY KEY ("tenant_id", "device_code_hash"),
+	UNIQUE ("tenant_id", "user_code")
+);
+ALTER TABLE "auth_oauth_device_authorizations" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_oauth_device_authorizations" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_oauth_device_authorizations";
+CREATE POLICY "tenant_isolation" ON "auth_oauth_device_authorizations" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_oauth_initial_access_tokens" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"token_hash" varchar(255) NOT NULL,
+	PRIMARY KEY ("tenant_id", "token_hash")
+);
+ALTER TABLE "auth_oauth_initial_access_tokens" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_oauth_initial_access_tokens" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_oauth_initial_access_tokens";
+CREATE POLICY "tenant_isolation" ON "auth_oauth_initial_access_tokens" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_oauth_logout_deliveries" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"attempts" bigint NOT NULL,
+	"client_id" varchar(255) NOT NULL,
+	"created_at_ms" bigint NOT NULL,
+	"endpoint_url" varchar(2048) NOT NULL,
+	"id" varchar(255) NOT NULL,
+	"last_error" text,
+	"last_status" bigint,
+	"logout_token" text NOT NULL,
+	"user_id" varchar(255) NOT NULL,
+	PRIMARY KEY ("tenant_id", "id")
+);
+ALTER TABLE "auth_oauth_logout_deliveries" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_oauth_logout_deliveries" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_oauth_logout_deliveries";
+CREATE POLICY "tenant_isolation" ON "auth_oauth_logout_deliveries" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_oauth_pushed_authorization_requests" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"client_id" varchar(255) NOT NULL,
+	"created_at_ms" bigint NOT NULL,
+	"expires_at_ms" bigint NOT NULL,
+	"params_json" jsonb NOT NULL,
+	"request_uri_hash" varchar(255) NOT NULL,
+	PRIMARY KEY ("tenant_id", "request_uri_hash")
+);
+ALTER TABLE "auth_oauth_pushed_authorization_requests" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_oauth_pushed_authorization_requests" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_oauth_pushed_authorization_requests";
+CREATE POLICY "tenant_isolation" ON "auth_oauth_pushed_authorization_requests" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_oauth_refresh_tokens" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"acr" varchar(255),
+	"audience" varchar(2048),
+	"claims_json" jsonb,
+	"client_id" varchar(255) NOT NULL,
+	"consumed_token_hashes" text[] NOT NULL DEFAULT ARRAY[]::text[],
+	"created_at_ms" bigint NOT NULL,
+	"dpop_jkt" varchar(255),
+	"expires_at_ms" bigint NOT NULL,
+	"family_id" varchar(255) NOT NULL,
+	"revoked_at_ms" bigint,
+	"scopes" text[] NOT NULL,
+	"token_hash" varchar(255) NOT NULL,
+	"user_id" varchar(255) NOT NULL,
+	PRIMARY KEY ("tenant_id", "token_hash")
+);
+ALTER TABLE "auth_oauth_refresh_tokens" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_oauth_refresh_tokens" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_oauth_refresh_tokens";
+CREATE POLICY "tenant_isolation" ON "auth_oauth_refresh_tokens" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_oauth_socket_tickets" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"audience" varchar(2048) NOT NULL,
+	"client_id" varchar(255) NOT NULL,
+	"expires_at_ms" bigint NOT NULL,
+	"scopes" text[] NOT NULL,
+	"subject" varchar(255) NOT NULL,
+	"ticket_hash" varchar(255) NOT NULL,
+	PRIMARY KEY ("tenant_id", "ticket_hash")
+);
+ALTER TABLE "auth_oauth_socket_tickets" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_oauth_socket_tickets" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_oauth_socket_tickets";
+CREATE POLICY "tenant_isolation" ON "auth_oauth_socket_tickets" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_organizations" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"created_at_ms" bigint NOT NULL,
+	"metadata" jsonb,
+	"name" varchar(255) NOT NULL,
+	"organization_id" varchar(255) NOT NULL,
+	"updated_at_ms" bigint NOT NULL,
+	PRIMARY KEY ("tenant_id", "organization_id")
+);
+ALTER TABLE "auth_organizations" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_organizations" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_organizations";
+CREATE POLICY "tenant_isolation" ON "auth_organizations" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_organization_memberships" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"created_at_ms" bigint NOT NULL,
+	"organization_id" varchar(255) NOT NULL,
+	"roles" jsonb NOT NULL DEFAULT '[]'::jsonb,
+	"status" varchar(16) NOT NULL DEFAULT 'active',
+	"updated_at_ms" bigint NOT NULL,
+	"user_id" varchar(255) NOT NULL,
+	PRIMARY KEY ("tenant_id", "organization_id", "user_id")
+);
+ALTER TABLE "auth_organization_memberships" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_organization_memberships" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_organization_memberships";
+CREATE POLICY "tenant_isolation" ON "auth_organization_memberships" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_organization_invitations" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"accepted_at_ms" bigint,
+	"created_at_ms" bigint NOT NULL,
+	"email" varchar(255) NOT NULL,
+	"expires_at_ms" bigint NOT NULL,
+	"invitation_id" varchar(255) NOT NULL,
+	"invitee_name" varchar(200),
+	"inviter_user_id" varchar(255),
+	"message" text,
+	"organization_id" varchar(255) NOT NULL,
+	"roles" jsonb NOT NULL DEFAULT '[]'::jsonb,
+	"state" varchar(16) NOT NULL DEFAULT 'pending',
+	"token_hash" varchar(255) NOT NULL,
+	PRIMARY KEY ("tenant_id", "invitation_id"),
+	UNIQUE ("tenant_id", "token_hash")
+);
+ALTER TABLE "auth_organization_invitations" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_organization_invitations" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_organization_invitations";
+CREATE POLICY "tenant_isolation" ON "auth_organization_invitations" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_passwordless_tokens" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"email" varchar(255) NOT NULL,
+	"expires_at_ms" bigint NOT NULL,
+	"token_hash" varchar(255) NOT NULL,
+	PRIMARY KEY ("tenant_id", "token_hash")
+);
+ALTER TABLE "auth_passwordless_tokens" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_passwordless_tokens" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_passwordless_tokens";
+CREATE POLICY "tenant_isolation" ON "auth_passwordless_tokens" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_setup_sessions" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"capabilities" jsonb NOT NULL DEFAULT '[]'::jsonb,
+	"created_at_ms" bigint NOT NULL,
+	"created_by" varchar(255),
+	"expires_at_ms" bigint NOT NULL,
+	"organization_id" varchar(255) NOT NULL,
+	"setup_session_id" varchar(255) NOT NULL,
+	"token_hash" varchar(255) NOT NULL,
+	PRIMARY KEY ("tenant_id", "setup_session_id"),
+	UNIQUE ("tenant_id", "token_hash")
+);
+ALTER TABLE "auth_setup_sessions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_setup_sessions" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_setup_sessions";
+CREATE POLICY "tenant_isolation" ON "auth_setup_sessions" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_roles" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"created_at_ms" bigint NOT NULL,
+	"organization_id" varchar(255) NOT NULL DEFAULT '',
+	"permissions" jsonb NOT NULL DEFAULT '[]'::jsonb,
+	"slug" varchar(128) NOT NULL,
+	"updated_at_ms" bigint NOT NULL,
+	PRIMARY KEY ("tenant_id", "organization_id", "slug")
+);
+ALTER TABLE "auth_roles" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_roles" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_roles";
+CREATE POLICY "tenant_isolation" ON "auth_roles" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_scim_tokens" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"created_at_ms" bigint NOT NULL,
+	"hashed_token" varchar(255) NOT NULL,
+	"last_used_at_ms" bigint,
+	"organization_id" varchar(255) NOT NULL,
+	"token_id" varchar(255) NOT NULL,
+	PRIMARY KEY ("tenant_id", "token_id")
+);
+ALTER TABLE "auth_scim_tokens" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_scim_tokens" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_scim_tokens";
+CREATE POLICY "tenant_isolation" ON "auth_scim_tokens" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_sessions" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"access_token" text,
+	"authenticated_at_ms" bigint,
+	"created_at" timestamp NOT NULL DEFAULT now(),
+	"expires_at_ms" bigint NOT NULL,
+	"id" varchar(255) NOT NULL,
+	"oauth_subject_json" jsonb,
+	"refresh_token" text,
+	"sign_in_method" varchar(64),
+	"updated_at" timestamp NOT NULL DEFAULT now(),
+	"user_agent" varchar(512),
+	"user_json" jsonb NOT NULL,
+	PRIMARY KEY ("tenant_id", "id")
+);
+CREATE INDEX IF NOT EXISTS "auth_sessions_expires_at_idx" ON "auth_sessions" ("expires_at_ms");
+ALTER TABLE "auth_sessions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_sessions" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_sessions";
+CREATE POLICY "tenant_isolation" ON "auth_sessions" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_unregistered_sessions" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"access_token" text,
+	"created_at" timestamp NOT NULL DEFAULT now(),
+	"expires_at_ms" bigint NOT NULL,
+	"id" varchar(255) NOT NULL,
+	"oauth_subject_json" jsonb,
+	"refresh_token" text,
+	"session_information_json" jsonb,
+	"updated_at" timestamp NOT NULL DEFAULT now(),
+	"user_identity_json" jsonb,
+	PRIMARY KEY ("tenant_id", "id")
+);
+CREATE INDEX IF NOT EXISTS "auth_unregistered_sessions_expires_at_idx" ON "auth_unregistered_sessions" ("expires_at_ms");
+ALTER TABLE "auth_unregistered_sessions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_unregistered_sessions" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_unregistered_sessions";
+CREATE POLICY "tenant_isolation" ON "auth_unregistered_sessions" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_sso_connections" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"config" jsonb NOT NULL,
+	"connection_id" varchar(255) NOT NULL,
+	"created_at_ms" bigint NOT NULL,
+	"enabled" boolean NOT NULL DEFAULT true,
+	"organization_id" varchar(255) NOT NULL,
+	"type" varchar(16) NOT NULL,
+	"updated_at_ms" bigint NOT NULL,
+	PRIMARY KEY ("tenant_id", "connection_id")
+);
+ALTER TABLE "auth_sso_connections" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_sso_connections" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_sso_connections";
+CREATE POLICY "tenant_isolation" ON "auth_sso_connections" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_saml_service_providers" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"acs_url" varchar(2048) NOT NULL,
+	"created_at_ms" bigint NOT NULL,
+	"entity_id" varchar(2048) NOT NULL,
+	"name_id_format" varchar(255),
+	"signing_cert" text,
+	"updated_at_ms" bigint NOT NULL,
+	PRIMARY KEY ("tenant_id", "entity_id")
+);
+ALTER TABLE "auth_saml_service_providers" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_saml_service_providers" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_saml_service_providers";
+CREATE POLICY "tenant_isolation" ON "auth_saml_service_providers" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_saml_assertions" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"expires_at_ms" bigint NOT NULL,
+	"key" text NOT NULL,
+	PRIMARY KEY ("tenant_id", "key")
+);
+CREATE INDEX IF NOT EXISTS "auth_saml_assertions_expires_at_idx" ON "auth_saml_assertions" ("expires_at_ms");
+ALTER TABLE "auth_saml_assertions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_saml_assertions" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_saml_assertions";
+CREATE POLICY "tenant_isolation" ON "auth_saml_assertions" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_vault_entries" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"created_at_ms" bigint NOT NULL,
+	"encrypted_value" text NOT NULL,
+	"name" varchar(255) NOT NULL,
+	"owner_id" varchar(255) NOT NULL,
+	"updated_at_ms" bigint NOT NULL,
+	PRIMARY KEY ("tenant_id", "owner_id", "name")
+);
+ALTER TABLE "auth_vault_entries" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_vault_entries" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_vault_entries";
+CREATE POLICY "tenant_isolation" ON "auth_vault_entries" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_vc_credential_offers" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"client_id" varchar(255) NOT NULL,
+	"configuration_id" varchar(255) NOT NULL,
+	"created_at_ms" bigint NOT NULL,
+	"expires_at_ms" bigint NOT NULL,
+	"pre_authorized_code_hash" varchar(255) NOT NULL,
+	"redeemed" boolean NOT NULL,
+	"user_id" varchar(255) NOT NULL,
+	PRIMARY KEY ("tenant_id", "pre_authorized_code_hash")
+);
+ALTER TABLE "auth_vc_credential_offers" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_vc_credential_offers" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_vc_credential_offers";
+CREATE POLICY "tenant_isolation" ON "auth_vc_credential_offers" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_vc_credential_nonces" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"expires_at_ms" bigint NOT NULL,
+	"nonce_hash" varchar(255) NOT NULL,
+	PRIMARY KEY ("tenant_id", "nonce_hash")
+);
+ALTER TABLE "auth_vc_credential_nonces" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_vc_credential_nonces" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_vc_credential_nonces";
+CREATE POLICY "tenant_isolation" ON "auth_vc_credential_nonces" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_vc_presentation_requests" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"client_id" varchar(255) NOT NULL,
+	"created_at_ms" bigint NOT NULL,
+	"expected_issuer_jwk_json" jsonb NOT NULL,
+	"expires_at_ms" bigint NOT NULL,
+	"nonce" varchar(255) NOT NULL,
+	"request_id" varchar(255) NOT NULL,
+	"requested_claims" jsonb NOT NULL,
+	"response_uri" varchar(255) NOT NULL,
+	"state" varchar(255),
+	PRIMARY KEY ("tenant_id", "request_id")
+);
+ALTER TABLE "auth_vc_presentation_requests" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_vc_presentation_requests" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_vc_presentation_requests";
+CREATE POLICY "tenant_isolation" ON "auth_vc_presentation_requests" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_webauthn_credentials" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"backed_up" boolean,
+	"counter" bigint NOT NULL DEFAULT 0,
+	"created_at_ms" bigint NOT NULL,
+	"credential_id" varchar(255) NOT NULL,
+	"device_type" varchar(32),
+	"last_used_at_ms" bigint,
+	"name" varchar(100),
+	"public_key" text NOT NULL,
+	"transports" jsonb,
+	"user_id" varchar(255) NOT NULL,
+	PRIMARY KEY ("tenant_id", "credential_id")
+);
+ALTER TABLE "auth_webauthn_credentials" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_webauthn_credentials" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_webauthn_credentials";
+CREATE POLICY "tenant_isolation" ON "auth_webauthn_credentials" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_webauthn_challenges" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"challenge" text NOT NULL,
+	"expires_at" bigint NOT NULL,
+	"id" text NOT NULL,
+	"purpose" text NOT NULL,
+	"session_id" text,
+	"user_id" text,
+	PRIMARY KEY ("tenant_id", "id")
+);
+ALTER TABLE "auth_webauthn_challenges" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_webauthn_challenges" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_webauthn_challenges";
+CREATE POLICY "tenant_isolation" ON "auth_webauthn_challenges" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));
+CREATE TABLE IF NOT EXISTS "auth_webhook_deliveries" (
+	"tenant_id" varchar(64) NOT NULL DEFAULT current_setting('absolutejs.tenant_id', true) CHECK ("tenant_id" <> ''),
+	"attempts" bigint NOT NULL,
+	"created_at_ms" bigint NOT NULL,
+	"endpoint_url" varchar(2048) NOT NULL,
+	"envelope_id" varchar(255) NOT NULL,
+	"envelope_json" jsonb NOT NULL,
+	"last_error" text,
+	"last_status" bigint,
+	PRIMARY KEY ("tenant_id", "envelope_id")
+);
+ALTER TABLE "auth_webhook_deliveries" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "auth_webhook_deliveries" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "tenant_isolation" ON "auth_webhook_deliveries";
+CREATE POLICY "tenant_isolation" ON "auth_webhook_deliveries" USING ("tenant_id" = current_setting('absolutejs.tenant_id', true)) WITH CHECK ("tenant_id" = current_setting('absolutejs.tenant_id', true));"
+`;

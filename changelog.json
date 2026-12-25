@@ -5,6 +5,50 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "cleanupIntervalMs: false leaves the expired-session sweep to the host, so one process serving many tenants runs one sweep.",
+					"symbols": [
+						"AuthConfig",
+						"createAuthApplications",
+						"AuthHealthFeatures"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "Keep many tenants in one PostgreSQL database. createTenantDatabase limits every Postgres store to one tenant, shared migrations enforce it again with row-level security, and checkTenantIsolation reports a role or table that is not protected.",
+					"symbols": [
+						"createTenantDatabase",
+						"checkTenantIsolation",
+						"TENANT_SETTING",
+						"runMigrations",
+						"runBunMigrations",
+						"RunMigrationsOptions",
+						"BunMigrationsOptions"
+					]
+				},
+				{
+					"kind": "changed",
+					"summary": "The inferred type of oidcProviderRoutes lists the same parameters in a different order. Nothing behaves differently.",
+					"symbols": [
+						"oidcProviderRoutes"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "The Postgres credential nonce, credential offer and presentation request stores use each value once even when two requests arrive together.",
+					"symbols": [
+						"createPostgresCredentialNonceStore",
+						"createPostgresCredentialOfferStore",
+						"createPostgresPresentationRequestStore"
+					]
+				}
+			],
+			"date": "2026-12-25",
+			"version": "0.121.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "breaking",
 					"migration": {
 						"instruction": "Apps with more than one instance: apply the sso migration 0002_saml_assertions and pass samlAssertionStore: createPostgresSamlAssertionStore(db). Custom SAML adapters: send the given requestId as the AuthnRequest ID, and return assertionId, assertionExpiresAt and inResponseTo from the signed assertion. createNodeSamlAdapter does this already.",
