@@ -65,7 +65,7 @@ import { webauthnCredentialsTable } from '../webauthn/postgresWebAuthnCredential
 import { authIdentitiesTable } from '../identities/postgresIdentityStore';
 import { webhookDeliveriesTable } from '../webhooks/postgresStore';
 import type { BlockName } from '../migrations';
-import type { BlockMigrations } from '../migrations/types';
+import type { BlockMigrations, Migration } from '../migrations/types';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import { type SharedIndex, tablesToSharedSql } from './schema';
 
@@ -154,6 +154,17 @@ const extraIndexes: Partial<Record<SharedBlockName, SharedIndex[]>> = {
 
 export const isSharedBlockName = (value: string): value is SharedBlockName =>
 	Object.hasOwn(sharedBlockTables, value);
+/** Changes since the shared tables were first released. */
+const laterMigrations: Partial<Record<SharedBlockName, Migration[]>> = {
+	sessions: [
+		{
+			id: '0002_user_id',
+			sql: `ALTER TABLE "auth_sessions" ADD COLUMN IF NOT EXISTS "user_id" varchar(255);
+CREATE INDEX IF NOT EXISTS "auth_sessions_user_id_idx" ON "auth_sessions" ("tenant_id", "user_id");`
+		}
+	]
+};
+
 export const sharedBlockMigrations = (
 	block: SharedBlockName
 ): BlockMigrations => ({
@@ -165,7 +176,8 @@ export const sharedBlockMigrations = (
 				sharedBlockTables[block],
 				extraIndexes[block]
 			)
-		}
+		},
+		...(laterMigrations[block] ?? [])
 	]
 });
 export const sharedBlockNames = () =>

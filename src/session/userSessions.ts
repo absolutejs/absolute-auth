@@ -12,14 +12,15 @@ type ListUserSessionsProps<UserType> = {
 	userId: string;
 };
 
-// Finds every active session belonging to a user by scanning `listSessionIds` and
-// matching `getUserId`. O(n) over sessions — fine for list/revoke; a user→sessions index
-// can replace it later if needed.
+// Finds every active session belonging to a user. A store that can look them up by user
+// does; otherwise every session is read and compared, which is slow with many of them.
 export const listUserSessions = async <UserType>({
 	authSessionStore,
 	getUserId,
 	userId
 }: ListUserSessionsProps<UserType>) => {
+	if (authSessionStore.listUserSessions !== undefined)
+		return authSessionStore.listUserSessions(userId);
 	const ids = (await authSessionStore.listSessionIds?.()) ?? [];
 	const records = await Promise.all(
 		ids.map((id) => authSessionStore.getSession(id))

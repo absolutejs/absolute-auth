@@ -81,6 +81,25 @@ const jwkThumbprint = async (jwk: JsonWebKey) => {
 	);
 };
 
+// A service signs and checks with the same few keys all day. Importing one costs more than
+// using it, so each key object is imported once, for as long as the caller keeps it.
+type KeyUse = 'sign' | 'verify';
+const importedKeys: Record<KeyUse, WeakMap<JsonWebKey, Promise<CryptoKey>>> = {
+	sign: new WeakMap(),
+	verify: new WeakMap()
+};
+
+const importKey = (jwk: JsonWebKey, usage: KeyUse) => {
+	const known = importedKeys[usage].get(jwk);
+	if (known !== undefined) return known;
+	const imported = crypto.subtle.importKey('jwk', jwk, KEY_PARAMS, false, [
+		usage
+	]);
+	importedKeys[usage].set(jwk, imported);
+
+	return imported;
+};
+
 // Sign a compact ES256 JWT.
 const signJwt = async (
 	payload: Record<string, unknown>,
@@ -93,13 +112,7 @@ const signJwt = async (
 	if (signing.sign !== undefined) {
 		signature = await signing.sign(encoded);
 	} else {
-		const key = await crypto.subtle.importKey(
-			'jwk',
-			signing.privateJwk,
-			KEY_PARAMS,
-			false,
-			['sign']
-		);
+		const key = await importKey(signing.privateJwk, 'sign');
 		signature = await crypto.subtle.sign(ES256, key, encoded);
 	}
 	if (signature.byteLength !== ES256_JOSE_SIGNATURE_BYTES) {
@@ -131,13 +144,7 @@ const verifyJwt = async (token: string, publicJwk: JsonWebKey) => {
 	) {
 		return undefined;
 	}
-	const key = await crypto.subtle.importKey(
-		'jwk',
-		publicJwk,
-		KEY_PARAMS,
-		false,
-		['verify']
-	);
+	const key = await importKey(publicJwk, 'verify');
 	const valid = await crypto.subtle.verify(
 		ES256,
 		key,

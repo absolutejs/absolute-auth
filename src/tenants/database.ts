@@ -32,8 +32,9 @@ type Scope = {
 type Chain = {
 	/** Conditions that must hold whatever `where` the store asks for. */
 	conditions: SQL[];
-	/** The real builder, for its columns and for embedding in another query. */
-	query: object;
+	/** The real builder, for its columns and for embedding in another query. Most queries
+	 *  only run, so it is built when something asks for it. */
+	query: () => object;
 	steps: Step[];
 };
 
@@ -133,6 +134,20 @@ const ROOT_METHODS = new Set([
 	'with'
 ]);
 
+/** The steps `advance` knows. It decides which of them fit the query they are on. */
+const BUILDERS = new Set([
+	...NEUTRAL_METHODS,
+	'from',
+	'innerJoin',
+	'leftJoin',
+	'onConflictDoNothing',
+	'onConflictDoUpdate',
+	'select',
+	'set',
+	'values',
+	'where'
+]);
+
 const setTenant = (tenantId: string) =>
 	sql`select set_config(${TENANT_SETTING}, ${tenantId}, true)`;
 
@@ -172,11 +187,17 @@ const runChain = (scope: Scope, { steps }: Chain) => {
 	return scope.bound ? run(scope.db) : runTransaction(scope, run);
 };
 
+const once = (build: () => object) => {
+	let built: object | undefined;
+
+	return () => (built ??= build());
+};
+
 const extend = (chain: Chain, method: string, args: Args) => {
 	const step: Step = { args, method };
 	const extended: Chain = {
 		conditions: chain.conditions,
-		query: call(chain.query, step),
+		query: once(() => call(chain.query(), step)),
 		steps: [...chain.steps, step]
 	};
 
@@ -246,8 +267,11 @@ const createChains = (scope: Scope) => {
 	};
 
 	const present: (chain: Chain, root: Step) => object = (chain, root) => {
-		const presented = new Proxy(chain.query, {
-			get: (query, property) => {
+		const presented = new Proxy<object>(Object.create(null), {
+			get: (_, property) => {
+				if (typeof property === 'string' && BUILDERS.has(property))
+					return (...args: Args) =>
+						present(advance(chain, root, property, args), root);
 				if (property === 'then')
 					return (
 						onFulfilled?: (value: unknown) => unknown,
@@ -260,15 +284,18 @@ const createChains = (scope: Scope) => {
 					return (onFinally?: () => void) =>
 						runChain(scope, chain).finally(onFinally);
 				if (property === 'execute') return () => runChain(scope, chain);
+				const query = chain.query();
 				const member: unknown = Reflect.get(query, property, query);
 				if (typeof property === 'symbol' || !isCallable(member))
 					return member;
 				if (property === 'constructor') return member;
 				if (EMBEDDING_METHODS.has(property)) return member.bind(query);
 
-				return (...args: Args) =>
-					present(advance(chain, root, property, args), root);
-			}
+				throw refuse(`"${property}" after "${root.method}"`);
+			},
+			getPrototypeOf: () => Reflect.getPrototypeOf(chain.query()),
+			// Drizzle asks a query what it can do before embedding it.
+			has: (_, property) => Reflect.has(chain.query(), property)
 		});
 		limited.add(presented);
 
@@ -278,7 +305,7 @@ const createChains = (scope: Scope) => {
 	const start = (prefix: Step[], source: object, root: Step) => {
 		const chain: Chain = {
 			conditions: [],
-			query: call(source, root),
+			query: once(() => call(source, root)),
 			steps: [...prefix, root]
 		};
 		if (root.method !== 'delete') return present(chain, root);

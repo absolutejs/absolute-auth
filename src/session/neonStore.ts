@@ -1,5 +1,5 @@
 import { neon } from '@neondatabase/serverless';
-import { eq, lt } from 'drizzle-orm';
+import { eq, isNull, lt, or } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/neon-http';
 import type { AnyPgDatabase } from '../stores/postgres';
 import {
@@ -16,31 +16,39 @@ import { isUserSessionId } from '../typeGuards';
 import type {
 	JsonObject,
 	SessionData,
-	UnregisteredSessionData
+	UnregisteredSessionData,
+	UserSessionId
 } from '../types';
 import type { AuthSessionStore, SessionUserDecoder } from './types';
 
+const sessionColumns = () => ({
+	access_token: text('access_token'),
+	authenticated_at_ms: bigint('authenticated_at_ms', { mode: 'number' }),
+	created_at: timestamp('created_at').notNull().defaultNow(),
+	expires_at_ms: bigint('expires_at_ms', { mode: 'number' }).notNull(),
+	id: varchar('id', { length: 255 }).primaryKey(),
+	oauth_subject_json: jsonb('oauth_subject_json').$type<string | number>(),
+	refresh_token: text('refresh_token'),
+	sign_in_method: varchar('sign_in_method', { length: 64 }),
+	updated_at: timestamp('updated_at').notNull().defaultNow(),
+	user_agent: varchar('user_agent', { length: 512 }),
+	user_json: jsonb('user_json').$type<Record<string, unknown>>().notNull()
+});
+
 export const authSessionsTable = pgTable(
 	'auth_sessions',
-	{
-		access_token: text('access_token'),
-		authenticated_at_ms: bigint('authenticated_at_ms', { mode: 'number' }),
-		created_at: timestamp('created_at').notNull().defaultNow(),
-		expires_at_ms: bigint('expires_at_ms', { mode: 'number' }).notNull(),
-		id: varchar('id', { length: 255 }).primaryKey(),
-		oauth_subject_json: jsonb('oauth_subject_json').$type<
-			string | number
-		>(),
-		refresh_token: text('refresh_token'),
-		sign_in_method: varchar('sign_in_method', { length: 64 }),
-		updated_at: timestamp('updated_at').notNull().defaultNow(),
-		user_agent: varchar('user_agent', { length: 512 }),
-		user_json: jsonb('user_json').$type<Record<string, unknown>>().notNull()
-	},
+	sessionColumns(),
 	// Indexed so `deleteExpired` (DELETE WHERE expires_at_ms < now) is a range
 	// scan, not a full-table scan, on the periodic cleanup.
 	(table) => [index('auth_sessions_expires_at_idx').on(table.expires_at_ms)]
 );
+
+/* The same table with the column that finds a user's sessions. Kept apart because Drizzle
+ * names every column it knows, and apps that have not run the migration lack this one. */
+const sessionsByUserTable = pgTable('auth_sessions', {
+	...sessionColumns(),
+	user_id: varchar('user_id', { length: 255 })
+});
 
 export const authUnregisteredSessionsTable = pgTable(
 	'auth_unregistered_sessions',
@@ -122,13 +130,76 @@ export const createNeonAuthSessionStore = <UserType>(
 		decodeUser
 	);
 
+const toSessionValues = <UserType>(value: SessionData<UserType>) => ({
+	access_token: value.accessToken ?? null,
+	authenticated_at_ms: value.authenticatedAt ?? null,
+	expires_at_ms: value.expiresAt,
+	oauth_subject_json: value.oauthSubject ?? null,
+	refresh_token: value.refreshToken ?? null,
+	sign_in_method: value.signInMethod ?? null,
+	updated_at: new Date(),
+	user_agent: value.userAgent ?? null,
+	user_json: value.user ?? {}
+});
+
+const createSessionsByUser = <UserType, DB extends AnyPgDatabase>(
+	db: DB,
+	decodeUser: SessionUserDecoder<UserType>,
+	getUserId: (user: UserType) => string
+) => ({
+	listUserSessions: async (userId: string) => {
+		// Sessions from before the migration have no user id until they are next
+		// saved. They are read and compared here, so revoking never misses one.
+		const rows = await db
+			.select()
+			.from(sessionsByUserTable)
+			.where(
+				or(
+					eq(sessionsByUserTable.user_id, userId),
+					isNull(sessionsByUserTable.user_id)
+				)
+			);
+
+		return rows.flatMap((row) => {
+			if (!isUserSessionId(row.id)) return [];
+			const session = toSessionData(row, decodeUser);
+
+			return getUserId(session.user) === userId
+				? [{ id: row.id, session }]
+				: [];
+		});
+	},
+	setSession: async (id: UserSessionId, value: SessionData<UserType>) => {
+		const row: Omit<typeof sessionsByUserTable.$inferInsert, 'id'> = {
+			...toSessionValues(value),
+			user_id: getUserId(value.user)
+		};
+		await db
+			.insert(sessionsByUserTable)
+			.values({ id, ...row })
+			.onConflictDoUpdate({ set: row, target: sessionsByUserTable.id });
+	}
+});
+
+export type PostgresSessionStoreOptions<UserType> = {
+	/** Saves each session under its user, so listing or ending one person's sessions reads
+	 *  only theirs instead of every session. Needs the sessions migration
+	 *  `0004_user_id`. */
+	getUserId?: (user: UserType) => string;
+};
+
 export const createPostgresAuthSessionStore = <
 	UserType,
 	DB extends AnyPgDatabase
 >(
 	db: DB,
-	decodeUser: SessionUserDecoder<UserType>
+	decodeUser: SessionUserDecoder<UserType>,
+	{ getUserId }: PostgresSessionStoreOptions<UserType> = {}
 ) => {
+	const byUser =
+		getUserId === undefined
+			? undefined
+			: createSessionsByUser(db, decodeUser, getUserId);
 	const store: AuthSessionStore<UserType> = {
 		deleteExpired: async () => {
 			const rows = await db
@@ -191,34 +262,16 @@ export const createPostgresAuthSessionStore = <
 				.where(eq(authUnregisteredSessionsTable.id, id));
 		},
 		setSession: async (id, value) => {
+			if (byUser !== undefined) {
+				await byUser.setSession(id, value);
+
+				return;
+			}
+			const row = toSessionValues(value);
 			await db
 				.insert(authSessionsTable)
-				.values({
-					access_token: value.accessToken ?? null,
-					authenticated_at_ms: value.authenticatedAt ?? null,
-					expires_at_ms: value.expiresAt,
-					id,
-					oauth_subject_json: value.oauthSubject ?? null,
-					refresh_token: value.refreshToken ?? null,
-					sign_in_method: value.signInMethod ?? null,
-					updated_at: new Date(),
-					user_agent: value.userAgent ?? null,
-					user_json: value.user ?? {}
-				})
-				.onConflictDoUpdate({
-					set: {
-						access_token: value.accessToken ?? null,
-						authenticated_at_ms: value.authenticatedAt ?? null,
-						expires_at_ms: value.expiresAt,
-						oauth_subject_json: value.oauthSubject ?? null,
-						refresh_token: value.refreshToken ?? null,
-						sign_in_method: value.signInMethod ?? null,
-						updated_at: new Date(),
-						user_agent: value.userAgent ?? null,
-						user_json: value.user ?? {}
-					},
-					target: authSessionsTable.id
-				});
+				.values({ id, ...row })
+				.onConflictDoUpdate({ set: row, target: authSessionsTable.id });
 		},
 		setUnregisteredSession: async (id, value) => {
 			await db
@@ -246,7 +299,10 @@ export const createPostgresAuthSessionStore = <
 					},
 					target: authUnregisteredSessionsTable.id
 				});
-		}
+		},
+		...(byUser === undefined
+			? {}
+			: { listUserSessions: byUser.listUserSessions })
 	};
 
 	return store;

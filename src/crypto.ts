@@ -1,4 +1,5 @@
 import { MILLISECONDS_IN_A_SECOND } from './constants';
+import { withPasswordThread } from './passwordQueue';
 
 // All primitives here are dependency-free: Bun.password for hashing and
 // WebCrypto for everything else (HMAC, SHA-256, AES-GCM, secure random).
@@ -221,11 +222,13 @@ export const generateTotpSecret = (byteLength = TOTP_SECRET_BYTES) => {
 	return base32Encode(bytes);
 };
 export const hashPassword = (password: string) =>
-	Bun.password.hash(password, { algorithm: 'argon2id' });
+	withPasswordThread(() =>
+		Bun.password.hash(password, { algorithm: 'argon2id' })
+	);
 export const hashToken = async (token: string) =>
 	base64UrlEncode(await sha256(token));
 export const verifyPassword = (password: string, hash: string) =>
-	Bun.password.verify(password, hash);
+	withPasswordThread(() => Bun.password.verify(password, hash));
 export const verifyTotp = async ({
 	digits = TOTP_DIGITS,
 	now = Date.now(),

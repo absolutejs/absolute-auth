@@ -66,6 +66,20 @@ export const credentialsEmailVerificationRoute = <
 				}
 
 				let user = await getUserByEmail(consumed.email);
+				// The account was made some other way: OAuth, SSO, a directory. Whoever
+				// typed this address and password may be a stranger, and following the
+				// link proves the inbox, not that password. So it never becomes a way
+				// in. Resetting the password does, because it sets a new one.
+				if (
+					requireEmailVerification &&
+					user &&
+					credential.registrationData !== undefined
+				) {
+					return status(
+						'Conflict',
+						'This email already has an account. Sign in the way you usually do, or reset your password.'
+					);
+				}
 				if (
 					requireEmailVerification &&
 					!user &&

@@ -30,6 +30,11 @@ export type AuthSessionStore<UserType> = {
 		value: UnregisteredSessionData
 	) => Promise<void>;
 	removeUnregisteredSession: (id: UserSessionId) => Promise<void>;
+	/** One user's sessions, read directly. Without it they are found by reading every
+	 *  session. */
+	listUserSessions?: (
+		userId: string
+	) => Promise<{ id: UserSessionId; session: SessionData<UserType> }[]>;
 	listSessionIds?: () => Promise<UserSessionId[]>;
 	listUnregisteredSessionIds?: () => Promise<UserSessionId[]>;
 	/**

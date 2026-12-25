@@ -988,6 +988,7 @@ export * from './sso/types';
 export * from './sso/config';
 export * from './scim/types';
 export * from './scim/config';
+export { ScimConflictError } from './scim/conflict';
 export * from './scim/extensions';
 export { scimRoutes } from './scim/routes';
 export * from './vc/sdJwt';
@@ -1396,7 +1397,8 @@ export {
 } from './session/access';
 export {
 	authSessionsTable,
-	authUnregisteredSessionsTable
+	authUnregisteredSessionsTable,
+	type PostgresSessionStoreOptions
 } from './session/neonStore';
 
 export * from './reauthentication';

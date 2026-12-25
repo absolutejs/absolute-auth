@@ -995,6 +995,9 @@ export const storeScripts: Record<string, StoreScript> = {
 			['rotateToken', '1', refresh(mark, '1b', 'f1')],
 			['rotateToken', '1', refresh(mark, '1c', 'f1')],
 			['getToken', '1b'],
+			['rotateToken', '1b', refresh(mark, '1d', 'f1'), 'f1'],
+			['revokeByConsumedToken', '1b', 'f1'],
+			['consumeToken', 'old', 'f1'],
 			['revokeByConsumedToken', '1'],
 			['consumeToken', '2'],
 			['consumeToken', '2'],
@@ -1107,7 +1110,10 @@ export const storeScripts: Record<string, StoreScript> = {
 		]
 	},
 	sessions: {
-		create: (db) => createPostgresAuthSessionStore(db, (user) => user),
+		create: (db) =>
+			createPostgresAuthSessionStore(db, (user) => user, {
+				getUserId: () => USER
+			}),
 		seed: (mark) =>
 			eachMany([LIVE, EXPIRED], (id) => {
 				const expiresAt = id === LIVE ? LATER : PAST;
@@ -1124,6 +1130,7 @@ export const storeScripts: Record<string, StoreScript> = {
 		use: (mark) => [
 			['getSession', LIVE],
 			['getUnregisteredSession', LIVE],
+			['listUserSessions', USER],
 			['listSessionIds'],
 			['listUnregisteredSessionIds'],
 			['deleteExpired'],

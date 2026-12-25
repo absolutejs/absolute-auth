@@ -5,6 +5,71 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "Confirming an unfinished sign-up no longer adds its password to an account that was made another way. Anyone could sign up with your address first; if you then joined through Google, your company or a directory and followed the link, their password opened your account. The link now answers 409, and a password reset lets you choose your own.",
+					"symbols": [
+						"credentialsEmailVerification"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "A directory sync request with a JSON content type and no body, as some directories send when they delete someone, is accepted.",
+					"symbols": [
+						"scimRoutes"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "createPostgresAuthSessionStore takes getUserId, which stores who each session belongs to, so listing or ending one person's sessions reads only theirs. Apply the sessions migration 0004_user_id first.",
+					"symbols": [
+						"createPostgresAuthSessionStore",
+						"PostgresSessionStoreOptions",
+						"AuthSessionStore",
+						"listUserSessions"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "Password checks no longer hold up everyone else. Hashing leaves one thread free, so a burst of sign-ins does not delay requests that sign or check tokens.",
+					"symbols": [
+						"hashPassword",
+						"verifyPassword"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "Refreshing an OpenID Connect token no longer reads the whole refresh token table. A refresh token now names its sign-in, so a reused one is found by index and no list of used tokens is kept. Tokens issued before this version keep working; a service without any can refuse them with acceptLegacyRefreshTokens: false.",
+					"symbols": [
+						"OidcProviderConfig",
+						"OidcRefreshTokenStore",
+						"issueTokenSet",
+						"createPostgresOidcRefreshTokenStore",
+						"revokeRefreshToken"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "Throw ScimConflictError from a directory sync hook when the user or group already exists. The directory gets the 409 it expects instead of a server error.",
+					"symbols": [
+						"ScimConflictError"
+					]
+				},
+				{
+					"kind": "changed",
+					"summary": "Tokens are signed and checked with a key imported once instead of once per token, a token request looks its client up once, and a tenant database builds each query once.",
+					"symbols": [
+						"createTenantDatabase",
+						"oidcProviderRoutes",
+						"createAuthApplications"
+					]
+				}
+			],
+			"date": "2026-12-25",
+			"version": "0.122.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "cleanupIntervalMs: false leaves the expired-session sweep to the host, so one process serving many tenants runs one sweep.",
 					"symbols": [
