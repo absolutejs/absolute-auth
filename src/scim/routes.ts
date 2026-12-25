@@ -5,6 +5,7 @@ import {
 	resolveScimOrganization,
 	type ScimConfig
 } from './config';
+import { isScimConflict } from './conflict';
 import {
 	applyGroupPatch,
 	applyPatch,
@@ -29,6 +30,7 @@ const SCIM_NO_CONTENT = 204;
 const SCIM_BAD_REQUEST = 400;
 const SCIM_UNAUTHORIZED = 401;
 const SCIM_NOT_FOUND = 404;
+const SCIM_CONFLICT = 409;
 const SCIM_NOT_IMPLEMENTED = 501;
 const SCIM_CONTENT_TYPE = 'application/scim+json';
 
@@ -79,8 +81,17 @@ export const scimRoutes = ({
 		new Elysia()
 			// Okta / Azure AD send `Content-Type: application/scim+json`, which Elysia does not
 			// parse as JSON by default.
-			.onParse(({ contentType, request }) =>
-				contentType === SCIM_CONTENT_TYPE ? request.json() : undefined
+			.onParse(async ({ contentType, request }) => {
+				if (contentType !== SCIM_CONTENT_TYPE) return undefined;
+				const body = await request.text();
+
+				// Some directories name a content type on a DELETE that has no body.
+				return body === '' ? {} : JSON.parse(body);
+			})
+			.onError(({ error }) =>
+				isScimConflict(error)
+					? scimError(SCIM_CONFLICT, error.message, 'uniqueness')
+					: undefined
 			)
 			.get(spcRoute, async ({ headers, request }) => {
 				const organizationId = await resolveScimOrganization(

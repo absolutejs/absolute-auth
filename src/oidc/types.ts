@@ -174,8 +174,13 @@ export type OidcRefreshTokenFamily = {
 };
 
 export type OidcRefreshTokenStore = {
-	// Atomically fetch and delete (rotation: each refresh token is used once).
-	consumeToken: (tokenHash: string) => Promise<OidcRefreshToken | undefined>;
+	// `familyId` comes from the token itself, in the three methods that take it. A store can
+	// use it to find the family by index; one that ignores it still works.
+	// Atomically delete the family of a token, active or already used, and return it.
+	consumeToken: (
+		tokenHash: string,
+		familyId?: string
+	) => Promise<OidcRefreshToken | undefined>;
 	deleteForUser: (userId: string) => Promise<void>;
 	// Optional operator boundary for globally revoking one client registration.
 	deleteForClient?: (clientId: string) => Promise<number>;
@@ -206,11 +211,15 @@ export type OidcRefreshTokenStore = {
 	// client intact. Returns false when no such active family exists.
 	revokeFamily?: (userId: string, familyId: string) => Promise<boolean>;
 	/** Revoke a family when a previously consumed token is presented again. */
-	revokeByConsumedToken: (tokenHash: string) => Promise<boolean>;
+	revokeByConsumedToken: (
+		tokenHash: string,
+		familyId?: string
+	) => Promise<boolean>;
 	/** Atomically replace the active family token, or revoke on detected reuse. */
 	rotateToken: (
 		currentTokenHash: string,
-		replacement: OidcRefreshToken
+		replacement: OidcRefreshToken,
+		familyId?: string
 	) => Promise<boolean>;
 	saveToken: (token: OidcRefreshToken) => Promise<void>;
 };

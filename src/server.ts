@@ -32,6 +32,7 @@ export {
 } from './syncBridge';
 export { deriveAuthSyncNamespace } from './syncNamespace';
 export type { ScimConfig } from './scim/config';
+export { ScimConflictError } from './scim/conflict';
 export type {
 	ScimFilter,
 	ScimGroup,

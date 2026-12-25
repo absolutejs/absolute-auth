@@ -12,6 +12,12 @@ import {
 	type SigningKey,
 	type SigningKeyIdentity
 } from './keys';
+import {
+	createRefreshToken,
+	readRefreshToken,
+	startRefreshFamily,
+	type RefreshTokenFamilySource
+} from './refreshTokenFormat';
 import type { OnClientRegistered, OnClientRegistration } from './registration';
 import type { VciConfig } from './vci';
 import type {
@@ -38,7 +44,6 @@ export type PublicTokenGrantResult = {
 };
 
 const MS_PER_SECOND = 1000;
-const TOKEN_BYTES = 32;
 const REFRESH_TTL_DAYS = 30;
 const DEFAULT_ACCESS_TOKEN_TTL_MS = MILLISECONDS_IN_AN_HOUR;
 const DEFAULT_ID_TOKEN_TTL_MS = MILLISECONDS_IN_AN_HOUR;
@@ -239,6 +244,10 @@ export type OidcProviderConfig<UserType> = {
 	pushedAuthorizationRequestStore?: PushedAuthorizationRequestStore;
 	pushedAuthorizationRequestTtlMs?: number;
 	refreshTokenStore: OidcRefreshTokenStore;
+	/** Accept refresh tokens issued before 0.122. Finding a reused one reads every refresh
+	 *  token there is, so a service with no such tokens should turn this off. Defaults to
+	 *  `true`. */
+	acceptLegacyRefreshTokens?: boolean;
 	refreshTokenTtlMs?: number;
 	/** Enables short-lived, single-use tickets for browser/native WebSocket
 	 * authentication at `${oidcRoute}/socket-ticket`. */
@@ -451,7 +460,7 @@ export const issueTokenSet = async <UserType>({
 	clientId,
 	config,
 	dpopJkt,
-	familyId,
+	family,
 	nonce,
 	now = Date.now(),
 	persistRefreshToken,
@@ -465,7 +474,8 @@ export const issueTokenSet = async <UserType>({
 	clientId: string;
 	config: OidcProviderConfig<UserType>;
 	dpopJkt?: string;
-	familyId?: string;
+	/** The sign-in this continues. A new one starts without it. */
+	family?: RefreshTokenFamilySource;
 	nonce?: string;
 	now?: number;
 	persistRefreshToken?: (token: OidcRefreshToken) => Promise<void>;
@@ -475,11 +485,11 @@ export const issueTokenSet = async <UserType>({
 	const accessTtl = resolveAccessTtl(config.accessTokenTtlMs, scopes);
 	const idTtl = config.idTokenTtlMs ?? DEFAULT_ID_TOKEN_TTL_MS;
 	const refreshTtl = config.refreshTokenTtlMs ?? DEFAULT_REFRESH_TOKEN_TTL_MS;
-	const tokenFamilyId = familyId ?? crypto.randomUUID();
+	const { familyId, lineage } = family ?? (await startRefreshFamily());
 	const accessExtra = await config.getAccessTokenClaims?.({
 		audience,
 		clientId,
-		familyId: tokenFamilyId,
+		familyId,
 		scopes,
 		sub
 	});
@@ -508,7 +518,7 @@ export const issueTokenSet = async <UserType>({
 	if (nonce !== undefined) idPayload.nonce = nonce;
 	if (acr !== undefined) idPayload.acr = acr;
 
-	const refreshToken = generateSecureToken(TOKEN_BYTES);
+	const refreshToken = createRefreshToken(lineage);
 	const refreshRecord: OidcRefreshToken = {
 		acr,
 		audience,
@@ -517,7 +527,7 @@ export const issueTokenSet = async <UserType>({
 		createdAt: now,
 		dpopJkt,
 		expiresAt: now + refreshTtl,
-		familyId: tokenFamilyId,
+		familyId,
 		scopes,
 		tokenHash: await hashToken(refreshToken),
 		userId: sub
@@ -643,8 +653,12 @@ export const revokeRefreshToken = async <UserType>(
 	config: OidcProviderConfig<UserType>,
 	token: string
 ) => {
+	const { familyId, tokenHash } = await readRefreshToken(token);
+	if (familyId === undefined && config.acceptLegacyRefreshTokens === false)
+		return false;
 	const consumed = await config.refreshTokenStore.consumeToken(
-		await hashToken(token)
+		tokenHash,
+		familyId
 	);
 
 	return consumed !== undefined;

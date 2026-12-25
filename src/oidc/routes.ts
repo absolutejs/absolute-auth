@@ -33,6 +33,7 @@ import {
 	verifyDpopProof
 } from './dpop';
 import { signingVerificationKeys, toPublicJwk } from './keys';
+import { readRefreshToken } from './refreshTokenFormat';
 import {
 	fanOutBackchannelLogout,
 	resolvePostLogoutRedirect,
@@ -230,11 +231,10 @@ export const oidcProviderRoutes = <UserType>(
 		(await clientStore.findClient(clientId)) ??
 		config.resolveClientIdMetadata?.(clientId);
 
-	const authenticateClient = async (
-		clientId: string,
+	const checkClientSecret = async (
+		client: OAuthClient | undefined,
 		clientSecret: string | undefined
 	) => {
-		const client = await resolveClient(clientId);
 		if (client === undefined) return undefined;
 		if (client.hashedSecret === undefined) return client;
 		if (clientSecret === undefined) return undefined;
@@ -245,6 +245,11 @@ export const oidcProviderRoutes = <UserType>(
 
 		return matches ? client : undefined;
 	};
+
+	const authenticateClient = async (
+		clientId: string,
+		clientSecret: string | undefined
+	) => checkClientSecret(await resolveClient(clientId), clientSecret);
 
 	// RFC 8705 self_signed_tls_client_auth — match the inbound TLS cert's thumbprint
 	// against the client's registered list. Returns the matched binding on hit; undefined
@@ -332,7 +337,7 @@ export const oidcProviderRoutes = <UserType>(
 		if (config.strictFapi === true && clientSecret !== undefined) {
 			return undefined;
 		}
-		const client = await authenticateClient(clientId, clientSecret);
+		const client = await checkClientSecret(candidate, clientSecret);
 
 		return client === undefined
 			? undefined
@@ -443,10 +448,23 @@ export const oidcProviderRoutes = <UserType>(
 		if (presented === undefined) {
 			return oauthError(HTTP_BAD_REQUEST, 'invalid_request');
 		}
-		const presentedHash = await hashToken(presented);
+		const {
+			familyId,
+			lineage,
+			tokenHash: presentedHash
+		} = await readRefreshToken(presented);
+		if (
+			familyId === undefined &&
+			config.acceptLegacyRefreshTokens === false
+		) {
+			return oauthError(HTTP_BAD_REQUEST, 'invalid_grant');
+		}
 		const record = await refreshTokenStore.getToken(presentedHash);
 		if (record === undefined) {
-			await refreshTokenStore.revokeByConsumedToken(presentedHash);
+			await refreshTokenStore.revokeByConsumedToken(
+				presentedHash,
+				familyId
+			);
 
 			return oauthError(HTTP_BAD_REQUEST, 'invalid_grant');
 		}
@@ -480,14 +498,15 @@ export const oidcProviderRoutes = <UserType>(
 					clientId: client.clientId,
 					config,
 					dpopJkt: record.dpopJkt,
-					familyId: record.familyId,
+					family: { familyId: record.familyId, lineage },
 					scopes: record.scopes,
 					sub: record.userId,
 					persistRefreshToken: async (replacement) => {
 						if (
 							!(await refreshTokenStore.rotateToken(
 								presentedHash,
-								replacement
+								replacement,
+								familyId
 							))
 						)
 							throw new RefreshTokenReuseError();

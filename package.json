@@ -1,5 +1,5 @@
 {
-	"version": "0.121.0",
+	"version": "0.122.0",
 	"name": "@absolutejs/auth",
 	"description": "An authorization library for absolutejs",
 	"repository": {

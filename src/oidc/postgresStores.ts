@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import {
 	bigint,
 	boolean,
@@ -636,17 +636,48 @@ export const createPostgresOAuthClientStore = <DB extends AnyPgDatabase>(
 			.where(eq(oauthClientsTable.client_id, clientId));
 	}
 });
+const wasConsumed = (tokenHash: string) =>
+	sql`${tokenHash} = ANY(${oauthRefreshTokensTable.consumed_token_hashes})`;
+
+/* With a family this reads one row by its index. Without one, for tokens from before
+ * families were in the token, it has to read them all. */
+const revokeReused = async <DB extends AnyPgDatabase>(
+	db: DB,
+	tokenHash: string,
+	familyId?: string
+) => {
+	const rows = await db
+		.update(oauthRefreshTokensTable)
+		.set({ revoked_at_ms: Date.now() })
+		.where(
+			and(
+				isNull(oauthRefreshTokensTable.revoked_at_ms),
+				familyId === undefined
+					? wasConsumed(tokenHash)
+					: and(
+							eq(oauthRefreshTokensTable.family_id, familyId),
+							ne(oauthRefreshTokensTable.token_hash, tokenHash)
+						)
+			)
+		)
+		.returning({ familyId: oauthRefreshTokensTable.family_id });
+
+	return rows.length > 0;
+};
+
 export const createPostgresOidcRefreshTokenStore = <DB extends AnyPgDatabase>(
 	db: DB
 ): OidcRefreshTokenStore => ({
-	consumeToken: async (tokenHash) => {
+	consumeToken: async (tokenHash, familyId) => {
 		const [row] = await db
 			.delete(oauthRefreshTokensTable)
 			.where(
-				or(
-					eq(oauthRefreshTokensTable.token_hash, tokenHash),
-					sql`${tokenHash} = ANY(${oauthRefreshTokensTable.consumed_token_hashes})`
-				)
+				familyId === undefined
+					? or(
+							eq(oauthRefreshTokensTable.token_hash, tokenHash),
+							wasConsumed(tokenHash)
+						)
+					: eq(oauthRefreshTokensTable.family_id, familyId)
 			)
 			.returning();
 
@@ -755,20 +786,8 @@ export const createPostgresOidcRefreshTokenStore = <DB extends AnyPgDatabase>(
 
 		return rows.map((row) => toRefreshFamily(toRefresh(row)));
 	},
-	revokeByConsumedToken: async (tokenHash) => {
-		const rows = await db
-			.update(oauthRefreshTokensTable)
-			.set({ revoked_at_ms: Date.now() })
-			.where(
-				and(
-					isNull(oauthRefreshTokensTable.revoked_at_ms),
-					sql`${tokenHash} = ANY(${oauthRefreshTokensTable.consumed_token_hashes})`
-				)
-			)
-			.returning({ familyId: oauthRefreshTokensTable.family_id });
-
-		return rows.length > 0;
-	},
+	revokeByConsumedToken: (tokenHash, familyId) =>
+		revokeReused(db, tokenHash, familyId),
 	revokeFamily: async (userId, familyId) => {
 		const deleted = await db
 			.delete(oauthRefreshTokensTable)
@@ -782,39 +801,32 @@ export const createPostgresOidcRefreshTokenStore = <DB extends AnyPgDatabase>(
 
 		return deleted.some((row) => row.revokedAt === null);
 	},
-	rotateToken: async (currentTokenHash, replacement) => {
-		const active = and(
-			eq(oauthRefreshTokensTable.token_hash, currentTokenHash),
-			isNull(oauthRefreshTokensTable.revoked_at_ms)
-		);
-		const consumed = sql<boolean>`${currentTokenHash} = ANY(${oauthRefreshTokensTable.consumed_token_hashes})`;
-		const rows = await db
+	rotateToken: async (currentTokenHash, replacement, familyId) => {
+		const values: Partial<typeof oauthRefreshTokensTable.$inferInsert> =
+			toRefreshValues(replacement);
+		const [rotated] = await db
 			.update(oauthRefreshTokensTable)
 			.set({
-				acr: sql`CASE WHEN ${active} THEN ${replacement.acr ?? null} ELSE ${oauthRefreshTokensTable.acr} END`,
-				audience: sql`CASE WHEN ${active} THEN ${replacement.audience ?? null} ELSE ${oauthRefreshTokensTable.audience} END`,
-				claims_json: sql`CASE WHEN ${active} THEN ${JSON.stringify(replacement.claims ?? null)}::text::jsonb ELSE ${oauthRefreshTokensTable.claims_json} END`,
-				client_id: sql`CASE WHEN ${active} THEN ${replacement.clientId} ELSE ${oauthRefreshTokensTable.client_id} END`,
-				consumed_token_hashes: sql`CASE WHEN ${active} THEN array_append(${oauthRefreshTokensTable.consumed_token_hashes}, ${currentTokenHash}) ELSE ${oauthRefreshTokensTable.consumed_token_hashes} END`,
-				created_at_ms: sql`CASE WHEN ${active} THEN ${replacement.createdAt} ELSE ${oauthRefreshTokensTable.created_at_ms} END`,
-				dpop_jkt: sql`CASE WHEN ${active} THEN ${replacement.dpopJkt ?? null} ELSE ${oauthRefreshTokensTable.dpop_jkt} END`,
-				expires_at_ms: sql`CASE WHEN ${active} THEN ${replacement.expiresAt} ELSE ${oauthRefreshTokensTable.expires_at_ms} END`,
-				revoked_at_ms: sql`CASE WHEN ${consumed} THEN ${Date.now()} ELSE ${oauthRefreshTokensTable.revoked_at_ms} END`,
-				scopes: sql`CASE WHEN ${active} THEN ${sql.param(replacement.scopes, oauthRefreshTokensTable.scopes)} ELSE ${oauthRefreshTokensTable.scopes} END`,
-				token_hash: sql`CASE WHEN ${active} THEN ${replacement.tokenHash} ELSE ${oauthRefreshTokensTable.token_hash} END`,
-				user_id: sql`CASE WHEN ${active} THEN ${replacement.userId} ELSE ${oauthRefreshTokensTable.user_id} END`
+				...values,
+				// A token that names its family needs no list of the ones before it.
+				consumed_token_hashes:
+					familyId === undefined
+						? sql`array_append(${oauthRefreshTokensTable.consumed_token_hashes}, ${currentTokenHash})`
+						: []
 			})
-			.where(or(active, consumed))
-			.returning({
-				revokedAt: oauthRefreshTokensTable.revoked_at_ms,
-				tokenHash: oauthRefreshTokensTable.token_hash
-			});
+			.where(
+				and(
+					eq(oauthRefreshTokensTable.token_hash, currentTokenHash),
+					isNull(oauthRefreshTokensTable.revoked_at_ms)
+				)
+			)
+			.returning({ tokenHash: oauthRefreshTokensTable.token_hash });
+		if (rotated !== undefined) return true;
+		// Someone already used this token: end the family. Whoever took it a moment
+		// ago has finished, because the update above waited for them.
+		await revokeReused(db, currentTokenHash, familyId);
 
-		return (
-			rows.length === 1 &&
-			rows[0]?.revokedAt === null &&
-			rows[0]?.tokenHash === replacement.tokenHash
-		);
+		return false;
 	},
 	saveToken: async (token) => {
 		await db.insert(oauthRefreshTokensTable).values(toRefreshValues(token));

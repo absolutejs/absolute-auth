@@ -551,7 +551,9 @@ const storesFor = (tenantId: string) => {
 
 	return {
 		credentialStore: createPostgresCredentialStore(tenant),
-		sessionStore: createPostgresAuthSessionStore(tenant, decodeUser)
+		sessionStore: createPostgresAuthSessionStore(tenant, decodeUser, {
+			getUserId: (user) => user.sub
+		})
 	};
 };
 ```
@@ -568,6 +570,9 @@ limit. PostgreSQL's row-level security then checks every row again.
   `linkedProviders` cannot be shared.
 - Each query is a short transaction: four round trips instead of one, so keep the
   database near the app. Neon's HTTP driver has no interactive transactions and is refused.
+- Pass `getUserId` to the session store, so ending one person's sessions reads only
+  theirs. For a new service, set `oidc.acceptLegacyRefreshTokens: false`: only tokens
+  issued before 0.122 need it, and looking for a reused one reads every refresh token.
 - Build one `auth` per tenant with `cleanupIntervalMs: false`, then run one sweep for all
   of them: call `deleteExpired` and `deleteExpiredUnregistered` on a session store over the
   plain database, connected with a separate `BYPASSRLS` maintenance role.
