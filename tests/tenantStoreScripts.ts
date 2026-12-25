@@ -1107,7 +1107,10 @@ export const storeScripts: Record<string, StoreScript> = {
 		]
 	},
 	sessions: {
-		create: (db) => createPostgresAuthSessionStore(db, (user) => user),
+		create: (db) =>
+			createPostgresAuthSessionStore(db, (user) => user, {
+				getUserId: () => USER
+			}),
 		seed: (mark) =>
 			eachMany([LIVE, EXPIRED], (id) => {
 				const expiresAt = id === LIVE ? LATER : PAST;
@@ -1124,6 +1127,7 @@ export const storeScripts: Record<string, StoreScript> = {
 		use: (mark) => [
 			['getSession', LIVE],
 			['getUnregisteredSession', LIVE],
+			['listUserSessions', USER],
 			['listSessionIds'],
 			['listUnregisteredSessionIds'],
 			['deleteExpired'],

@@ -357,6 +357,13 @@ export const blockMigrations: Record<BlockName, BlockMigrations> = {
 					'ALTER TABLE "auth_sessions" ADD COLUMN IF NOT EXISTS "sign_in_method" varchar(64);',
 					'ALTER TABLE "auth_sessions" ADD COLUMN IF NOT EXISTS "user_agent" varchar(512);'
 				].join('\n')
+			},
+			{
+				id: '0004_user_id',
+				sql: [
+					'ALTER TABLE "auth_sessions" ADD COLUMN IF NOT EXISTS "user_id" varchar(255);',
+					'CREATE INDEX IF NOT EXISTS "auth_sessions_user_id_idx" ON "auth_sessions" ("user_id");'
+				].join('\n')
 			}
 		]
 	},
