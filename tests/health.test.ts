@@ -239,6 +239,17 @@ describe('session cleanup', () => {
 		);
 	});
 
+	test('a sweep the host runs itself never counts as missed', async () => {
+		const { advance, monitor } = monitorAt({
+			...hourly,
+			cleanupIntervalMs: false
+		});
+		advance(24 * 60 * MINUTE);
+		expect((await run(monitor, 'auth_session_cleanup')).status).toBe(
+			'pass'
+		);
+	});
+
 	test('three missed sweeps fail: the loop stopped', async () => {
 		const { advance, monitor } = monitorAt(hourly);
 		advance(3 * 60 * MINUTE);

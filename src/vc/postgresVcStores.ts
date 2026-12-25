@@ -4,7 +4,7 @@
 //
 // All tables prefixed `auth_vc_*` so they sit alongside `auth_oauth_*` cleanly.
 
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { bigint, boolean, jsonb, pgTable, varchar } from 'drizzle-orm/pg-core';
 import { type AnyPgDatabase, createNeonDatabase } from '../stores/postgres';
 import type {
@@ -116,16 +116,12 @@ export const createPostgresCredentialNonceStore = <DB extends AnyPgDatabase>(
 	database: DB
 ): CredentialNonceStore => ({
 	consumeNonce: async (nonceHash) => {
-		const rows = await database
-			.select()
-			.from(vcCredentialNoncesTable)
-			.where(eq(vcCredentialNoncesTable.nonce_hash, nonceHash))
-			.limit(1);
-		const [row] = rows;
-		if (row === undefined) return undefined;
-		await database
+		// One statement, so two requests cannot both use it.
+		const [row] = await database
 			.delete(vcCredentialNoncesTable)
-			.where(eq(vcCredentialNoncesTable.nonce_hash, nonceHash));
+			.where(eq(vcCredentialNoncesTable.nonce_hash, nonceHash))
+			.returning();
+		if (row === undefined) return undefined;
 		const record: CredentialNonceRecord = {
 			expiresAt: row.expires_at_ms,
 			nonceHash: row.nonce_hash
@@ -144,29 +140,25 @@ export const createPostgresCredentialOfferStore = <DB extends AnyPgDatabase>(
 	database: DB
 ): CredentialOfferStore => ({
 	consumeOffer: async (preAuthorizedCodeHash) => {
-		const rows = await database
-			.select()
-			.from(vcCredentialOffersTable)
-			.where(
-				eq(
-					vcCredentialOffersTable.pre_authorized_code_hash,
-					preAuthorizedCodeHash
-				)
-			)
-			.limit(1);
-		const [row] = rows;
-		if (row === undefined) return undefined;
-		await database
+		const matches = eq(
+			vcCredentialOffersTable.pre_authorized_code_hash,
+			preAuthorizedCodeHash
+		);
+		// Only the request that flips `redeemed` gets an unredeemed offer back.
+		const [claimed] = await database
 			.update(vcCredentialOffersTable)
 			.set({ redeemed: true })
-			.where(
-				eq(
-					vcCredentialOffersTable.pre_authorized_code_hash,
-					preAuthorizedCodeHash
-				)
-			);
+			.where(and(matches, eq(vcCredentialOffersTable.redeemed, false)))
+			.returning();
+		if (claimed !== undefined)
+			return { ...toOffer(claimed), redeemed: false };
+		const [row] = await database
+			.select()
+			.from(vcCredentialOffersTable)
+			.where(matches)
+			.limit(1);
 
-		return toOffer(row);
+		return row === undefined ? undefined : toOffer(row);
 	},
 	saveOffer: async (offer) => {
 		await database
@@ -180,16 +172,12 @@ export const createPostgresPresentationRequestStore = <
 	database: DB
 ): PresentationRequestStore => ({
 	consumeRequest: async (requestId) => {
-		const rows = await database
-			.select()
-			.from(vcPresentationRequestsTable)
-			.where(eq(vcPresentationRequestsTable.request_id, requestId))
-			.limit(1);
-		const [row] = rows;
-		if (row === undefined) return undefined;
-		await database
+		// One statement, so two requests cannot both use it.
+		const [row] = await database
 			.delete(vcPresentationRequestsTable)
-			.where(eq(vcPresentationRequestsTable.request_id, requestId));
+			.where(eq(vcPresentationRequestsTable.request_id, requestId))
+			.returning();
+		if (row === undefined) return undefined;
 
 		return toPresentationRequest(row);
 	},

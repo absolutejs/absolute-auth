@@ -90,14 +90,18 @@ const formatDefault = (column: PgColumn, value: unknown) => {
 	return formatScalarDefault(value);
 };
 
-const columnSql = (column: PgColumn) => {
+/** One column of a CREATE TABLE. `keys: false` leaves out its primary key and unique
+ *  markers, for a caller that declares them on the table instead. */
+export const columnDefinition = (column: PgColumn, { keys = true } = {}) => {
 	const parts = [`"${column.name}"`, columnSqlType(column)];
-	if (column.primary) parts.push('PRIMARY KEY');
-	if (column.notNull && !column.primary) parts.push('NOT NULL');
+	const inlineKey = keys && column.primary;
+	if (inlineKey) parts.push('PRIMARY KEY');
+	if (!inlineKey && (column.notNull || column.primary))
+		parts.push('NOT NULL');
 	if (column.hasDefault && column.default !== undefined) {
 		parts.push(`DEFAULT ${formatDefault(column, column.default)}`);
 	}
-	if (column.isUnique) parts.push('UNIQUE');
+	if (keys && column.isUnique) parts.push('UNIQUE');
 
 	return parts.join(' ');
 };
@@ -110,7 +114,7 @@ const compositePkLine = (compositePk: readonly PgColumn[]) =>
 // handled separately because Drizzle splits it out of the column metadata.
 const tableToCreateSql = (table: PgTable) => {
 	const cfg = getTableConfig(table);
-	const columnLines = cfg.columns.map(columnSql);
+	const columnLines = cfg.columns.map((column) => columnDefinition(column));
 	const singlePk = cfg.columns.find((column) => column.primary);
 	const compositePk = cfg.primaryKeys[0]?.columns ?? [];
 	const lines =

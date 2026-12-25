@@ -72,7 +72,8 @@ export type AuthHealthFeatures = {
 	tokenSigning: boolean;
 	logoutDelivery: boolean;
 	sso: boolean;
-	cleanupIntervalMs: number;
+	/** `false` when the host sweeps sessions itself. */
+	cleanupIntervalMs: number | false;
 };
 
 type FailedListing = (limit?: number) => Promise<{ createdAt: number }[]>;

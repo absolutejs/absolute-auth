@@ -10,6 +10,11 @@
 // or via the bundled CLI (`bunx absolute-auth migrate --db $DATABASE_URL`).
 
 import { Pool } from '@neondatabase/serverless';
+import {
+	isSharedBlockName,
+	sharedBlockMigrations,
+	sharedBlockNames
+} from '../tenants/migrations';
 import { blockMigrations, type BlockName } from './index';
 
 export type RunMigrationsOptions = {
@@ -21,6 +26,10 @@ export type RunMigrationsOptions = {
 	blocks?: BlockName[];
 	/** Optional logger; defaults to console.log. Pass `() => undefined` for silent mode. */
 	log?: (message: string) => void;
+	/** `shared` creates tables many tenants share: `tenant_id` leads every key and
+	 *  row-level security keeps tenants apart. Reach them with `createTenantDatabase`.
+	 *  Needs its own database; it never converts single-tenant tables. */
+	tenancy?: 'shared' | 'single';
 };
 
 export type MigrationRunResult = {
@@ -55,6 +64,44 @@ const isBlockName = (value: string): value is BlockName =>
 	Object.hasOwn(blockMigrations, value);
 
 const allBlockNames = () => Object.keys(blockMigrations).filter(isBlockName);
+
+const SHARED_PREFIX = 'shared/';
+
+const selectMigrations = (
+	tenancy: 'shared' | 'single',
+	blocks: BlockName[] | undefined
+) => {
+	if (tenancy === 'single')
+		return (blocks ?? allBlockNames()).flatMap((block) =>
+			blockMigrations[block].migrations.map((migration) => ({
+				id: `${block}/${migration.id}`,
+				sql: migration.sql
+			}))
+		);
+
+	return (blocks ?? sharedBlockNames()).flatMap((block) => {
+		if (!isSharedBlockName(block))
+			throw new Error(`The ${block} block cannot be shared by tenants`);
+
+		return sharedBlockMigrations(block).migrations.map((migration) => ({
+			id: `${SHARED_PREFIX}${block}/${migration.id}`,
+			sql: migration.sql
+		}));
+	});
+};
+
+const assertSameTenancy = (
+	tenancy: 'shared' | 'single',
+	applied: Set<string>
+) => {
+	const other = [...applied].find(
+		(id) => id.startsWith(SHARED_PREFIX) !== (tenancy === 'shared')
+	);
+	if (other !== undefined)
+		throw new Error(
+			`This database already has ${tenancy === 'shared' ? 'single-tenant' : 'shared-tenant'} auth tables (${other}). Use a separate database for ${tenancy} tenancy.`
+		);
+};
 
 const applyOne = async (
 	client: MigrationClient,
@@ -92,7 +139,8 @@ export const runMigrations = async ({
 	blocks,
 	client,
 	databaseUrl,
-	log = console.log
+	log = console.log,
+	tenancy = 'single'
 }: RunMigrationsOptions) => {
 	let ownedPool: Pool | undefined;
 	let migrationClient: MigrationClient;
@@ -115,13 +163,8 @@ export const runMigrations = async ({
 			journal.rows.filter(isJournalRow).map((row) => row.id)
 		);
 
-		const selected = blocks ?? allBlockNames();
-		const flat = selected.flatMap((block) =>
-			blockMigrations[block].migrations.map((migration) => ({
-				id: `${block}/${migration.id}`,
-				sql: migration.sql
-			}))
-		);
+		assertSameTenancy(tenancy, applied);
+		const flat = selectMigrations(tenancy, blocks);
 
 		await flat.reduce(async (prior, item) => {
 			await prior;

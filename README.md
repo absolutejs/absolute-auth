@@ -519,6 +519,59 @@ with an actionable error; custom adapters must configure their own migrations.
 
 For a complete credentials-only Bun setup, see [Persistent email/password sign-in](docs/PERSISTENT-CREDENTIALS.md). It includes real migration and auth configuration APIs, durable user records, and driver settings.
 
+### Many tenants in one PostgreSQL database
+
+`createTenantDatabase(db, tenantId)` limits a Drizzle database to one tenant. Give the
+result to any `createPostgres…Store`. Tenants can hold the same emails, ids and connection
+ids without seeing each other. Organizations are different: they group the users of one
+tenant.
+
+```ts
+import { SQL } from 'bun';
+import { drizzle } from 'drizzle-orm/bun-sql';
+import {
+	checkTenantIsolation,
+	createPostgresAuthSessionStore,
+	createPostgresCredentialStore,
+	createTenantDatabase
+} from '@absolutejs/auth';
+import { runBunMigrations } from '@absolutejs/auth/bun';
+
+const ownerUrl = process.env.DATABASE_OWNER_URL;
+const servingUrl = process.env.DATABASE_URL;
+if (!ownerUrl || !servingUrl) throw new Error('Both database URLs are required');
+await runBunMigrations({ databaseUrl: ownerUrl, tenancy: 'shared' });
+
+const db = drizzle({ client: new SQL(servingUrl) });
+const { isolated, problems } = await checkTenantIsolation(db);
+if (!isolated) throw new Error(problems.join('; '));
+
+const storesFor = (tenantId: string) => {
+	const tenant = createTenantDatabase(db, tenantId);
+
+	return {
+		credentialStore: createPostgresCredentialStore(tenant),
+		sessionStore: createPostgresAuthSessionStore(tenant, decodeUser)
+	};
+};
+```
+
+Two layers keep tenants apart, and each holds without the other. The wrapper adds the
+tenant to every condition, join and conflict target, and throws on a query it cannot
+limit. PostgreSQL's row-level security then checks every row again.
+
+- Serve requests with a role that is not a superuser and has no `BYPASSRLS`, or
+  PostgreSQL skips its half. `checkTenantIsolation` reports that.
+- Choose the tenant from something the visitor cannot pick, such as the hostname. Never
+  from a header or the request body.
+- Shared tables need their own database. They do not mix with single-tenant ones, and
+  `linkedProviders` cannot be shared.
+- Each query is a short transaction: four round trips instead of one, so keep the
+  database near the app. Neon's HTTP driver has no interactive transactions and is refused.
+- Build one `auth` per tenant with `cleanupIntervalMs: false`, then run one sweep for all
+  of them: call `deleteExpired` and `deleteExpiredUnregistered` on a session store over the
+  plain database, connected with a separate `BYPASSRLS` maintenance role.
+
 ## OAuth callback sessions
 
 For login, the OAuth callback rotates `user_session_id` before invoking
