@@ -6,6 +6,26 @@
 			"changes": [
 				{
 					"kind": "fixed",
+					"summary": "A passkey answer that does not hold up (wrong site, no face, fingerprint or PIN check, a bad signature) is now refused with 400 or 401. It used to answer 500 and look like a server failure.",
+					"symbols": [
+						"createSimpleWebAuthnAdapter"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "Resetting a password checks the new password before it spends the link, so a password that is refused no longer uses the link up.",
+					"symbols": [
+						"credentialsPasswordReset"
+					]
+				}
+			],
+			"date": "2026-12-26",
+			"version": "0.122.1"
+		},
+		{
+			"changes": [
+				{
+					"kind": "fixed",
 					"summary": "Confirming an unfinished sign-up no longer adds its password to an account that was made another way. Anyone could sign up with your address first; if you then joined through Google, your company or a directory and followed the link, their password opened your account. The link now answers 409, and a password reset lets you choose your own.",
 					"symbols": [
 						"credentialsEmailVerification"

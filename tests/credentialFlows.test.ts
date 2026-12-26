@@ -244,6 +244,13 @@ describe('password reset flow', () => {
 		);
 		expect(resetMessage).toBeDefined();
 
+		// A password that is refused leaves the link working.
+		const refused = await postJson(app, '/auth/reset-password', {
+			password: 'x',
+			token: resetMessage?.token ?? ''
+		});
+		expect(refused.status).toBe(400);
+
 		const confirmed = await postJson(app, '/auth/reset-password', {
 			password: 'brandnewpass',
 			token: resetMessage?.token ?? ''

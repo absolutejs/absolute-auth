@@ -181,6 +181,54 @@ describe('WebAuthn authentication', () => {
 		expect(result.options.userVerification).toBe('required');
 	});
 
+	test('an answer the library refuses is refused, not an error', async () => {
+		const adapter = await createSimpleWebAuthnAdapter();
+		const encode = (value: object) =>
+			Buffer.from(JSON.stringify(value)).toString('base64url');
+		const answer = (type: string, extra: Record<string, string>) => ({
+			clientExtensionResults: {},
+			id: 'AAAA',
+			rawId: 'AAAA',
+			response: {
+				clientDataJSON: encode({
+					challenge: 'c',
+					origin: 'https://elsewhere.example',
+					type
+				}),
+				...extra
+			},
+			type: 'public-key'
+		});
+		const expected = {
+			expectedChallenge: 'c',
+			expectedOrigin: 'https://example.com',
+			expectedRPID: 'example.com'
+		};
+
+		expect(
+			await adapter.verifyAuthentication({
+				...expected,
+				credential: {
+					counter: 0,
+					credentialId: 'AAAA',
+					publicKey: 'AAAA'
+				},
+				response: answer('webauthn.get', {
+					authenticatorData: 'AAAA',
+					signature: 'AAAA'
+				})
+			})
+		).toEqual({ verified: false });
+		expect(
+			await adapter.verifyRegistration({
+				...expected,
+				response: answer('webauthn.create', {
+					attestationObject: 'AAAA'
+				})
+			})
+		).toEqual({ verified: false });
+	});
+
 	test('signs in passwordlessly and bumps the signature counter', async () => {
 		const { app, webauthnCredentialStore } = await buildApp();
 		// Register the user so getWebAuthnUser can resolve the credential's userId.

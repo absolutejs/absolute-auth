@@ -5,6 +5,17 @@ import type {
 } from '@simplewebauthn/server';
 import type { WebAuthnAdapter } from './adapter';
 
+/* The library throws at an answer it does not accept: a wrong origin, an unverified user, a
+ * bad signature. That is the visitor's answer being refused, not a failure of the server. */
+const refused = (caught: unknown) => {
+	console.warn(
+		'[webauthn] refused:',
+		caught instanceof Error ? caught.message : 'unknown reason'
+	);
+
+	return undefined;
+};
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -137,7 +148,8 @@ export const createSimpleWebAuthnAdapter =
 					expectedRPID,
 					requireUserVerification,
 					response
-				});
+				}).catch(refused);
+				if (result === undefined) return { verified: false };
 
 				return {
 					newCounter: result.authenticationInfo?.newCounter,
@@ -157,8 +169,8 @@ export const createSimpleWebAuthnAdapter =
 					expectedOrigin,
 					expectedRPID,
 					response
-				});
-				if (!result.verified || !result.registrationInfo) {
+				}).catch(refused);
+				if (!result?.verified || !result.registrationInfo) {
 					return { verified: false };
 				}
 				const {
