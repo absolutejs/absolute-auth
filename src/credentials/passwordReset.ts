@@ -83,6 +83,15 @@ export const credentialsPasswordResetRoute = <
 				body: t.Object({ password: t.String(), token: t.String() })
 			},
 			async ({ body: { password, token }, status }) => {
+				// Before the token is spent, so a refused password leaves the link working.
+				const policy = await evaluatePassword(password, passwordPolicy);
+				if (!policy.ok) {
+					return status('Bad Request', {
+						message: 'Password does not meet the policy',
+						violations: policy.violations
+					});
+				}
+
 				const consumed = await credentialStore.consumeResetToken(
 					await hashToken(token)
 				);
@@ -101,14 +110,6 @@ export const credentialsPasswordResetRoute = <
 						'Bad Request',
 						'Invalid or expired reset token'
 					);
-				}
-
-				const policy = await evaluatePassword(password, passwordPolicy);
-				if (!policy.ok) {
-					return status('Bad Request', {
-						message: 'Password does not meet the policy',
-						violations: policy.violations
-					});
 				}
 
 				const existing = await credentialStore.getCredentialByEmail(
