@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Ship offline auth diagnostics through the ./diagnostics export for Doctor 0.147.0 and later."
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.122.2"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "A passkey answer that does not hold up (wrong site, no face, fingerprint or PIN check, a bad signature) is now refused with 400 or 401. It used to answer 500 and look like a server failure.",
 					"symbols": [

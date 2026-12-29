@@ -276,6 +276,13 @@ export default defineConfig([
 		}
 	},
 	{
+		files: ['diagnostics.mjs'],
+		rules: {
+			// Doctor contract v1 reads the provider from the default export.
+			'no-restricted-exports': 'off'
+		}
+	},
+	{
 		files: ['eslint.config.mjs'],
 		rules: {
 			// Config file: run directly, never bundled — import.meta.url is safe.
