@@ -71,6 +71,7 @@ describe('admin portal setup links', () => {
 		expect(body.organizationId).toBe(ORG);
 		expect(body.capabilities).toContain('sso_saml');
 		expect(body.saml.acsUrl).toBe(`http://localhost/sso/saml/${ORG}/acs`);
+		expect(body.saml.entityId).toBe('http://localhost');
 		expect(body.scim.baseUrl).toBe('http://localhost/scim/v2');
 		expect(body.configured.saml).toBe(false);
 	});

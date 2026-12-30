@@ -41,6 +41,18 @@ const STANDARD_PROFILE_KEYS = new Set([
 const DEFAULT_NAMEID_FORMAT =
 	'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress';
 
+// How far an IdP's clock may be from ours. A signed-on-time assertion is otherwise refused
+// when its server runs a few seconds ahead.
+const CLOCK_SKEW_MS = 120_000;
+
+// Where IdPs put the address when it is not called `email` or `mail`. Entra uses the first,
+// and its NameID is a user name that need not be an inbox.
+const EMAIL_CLAIMS = [
+	'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress',
+	'emailAddress',
+	'emailaddress'
+];
+
 type SignedAssertion = {
 	Conditions?: { $?: { NotOnOrAfter?: string } }[];
 	Subject?: {
@@ -105,6 +117,14 @@ const readSignedAssertion = (parsed: unknown) => {
 	};
 };
 
+const readEmail = (profile: Record<string, unknown>, nameId: string) =>
+	[profile.email, ...EMAIL_CLAIMS.map((claim) => profile[claim])]
+		.flat()
+		.find(
+			(value): value is string =>
+				typeof value === 'string' && value.includes('@')
+		) ?? (nameId.includes('@') ? nameId : undefined);
+
 export type NodeSamlAdapterOptions = {
 	// SP private key (PEM) used to sign AuthnRequests and LogoutRequests/Responses.
 	// When omitted, SLO is disabled (the adapter exposes no logout methods).
@@ -153,13 +173,20 @@ export const createNodeSamlAdapter = async (
 		const spEntityId = new URL(baseUrl).origin;
 
 		return new SAML({
+			acceptedClockSkewMs: CLOCK_SKEW_MS,
 			audience: spEntityId,
 			callbackUrl: acsUrl ?? baseUrl,
+			// Asking for a password sign-in makes Entra refuse everyone who used a passkey,
+			// Windows Hello or a phone. How people prove themselves is the IdP's to decide.
+			disableRequestedAuthnContext: true,
 			entryPoint: connection.config.idpSsoUrl,
 			idpCert: connection.config.idpX509Cert,
 			issuer: spEntityId,
 			logoutUrl: connection.config.idpSloUrl,
 			wantAssertionsSigned: true,
+			// Entra and Google sign the assertion and leave the Response around it unsigned.
+			// Everything we rely on is read from the signed assertion.
+			wantAuthnResponseSigned: false,
 			...(requestId === undefined
 				? {}
 				: { generateUniqueId: () => requestId }),
@@ -205,13 +232,10 @@ export const createNodeSamlAdapter = async (
 				if (!STANDARD_PROFILE_KEYS.has(key)) attributes[key] = value;
 			}
 
-			const email =
-				profile.email ??
-				(profile.nameID.includes('@') ? profile.nameID : undefined);
 			const result: SamlProfile = {
 				...readSignedAssertion(profile.getAssertion?.()),
 				attributes,
-				email,
+				email: readEmail(profile, profile.nameID),
 				nameId: profile.nameID,
 				sessionIndex: profile.sessionIndex
 			};

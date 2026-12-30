@@ -66,7 +66,8 @@ export const portalRoutes = ({
 				saml: capabilities.includes('sso_saml')
 					? {
 							acsUrl: `${origin}${ssoRoute}/saml/${organizationId}/acs`,
-							entityId: metadataUrl,
+							// What `createNodeSamlAdapter` sends, and accepts as audience.
+							entityId: origin,
 							metadataUrl
 						}
 					: undefined,
