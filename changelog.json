@@ -6,6 +6,32 @@
 			"changes": [
 				{
 					"kind": "fixed",
+					"summary": "SCIM: a filter that is not understood is refused (400, invalidFilter) instead of answered with everyone. Attribute names and eq are read in any case."
+				},
+				{
+					"kind": "fixed",
+					"summary": "SCIM: a PATCH can change emails and name, by path (emails[type eq \"work\"].value), by full schema path, or as keys of a value without a path."
+				},
+				{
+					"kind": "added",
+					"summary": "SCIM lists honor startIndex and count, so Okta can read a directory page by page."
+				},
+				{
+					"kind": "fixed",
+					"summary": "SCIM: Microsoft Entra sends active as the words True and False; a person it deactivates is now deactivated. Before, the change was ignored and they could keep signing in."
+				},
+				{
+					"kind": "changed",
+					"summary": "SCIM: /ResourceTypes lists Group only when onScimGroupCreate is configured, so directories stop sending groups an app does not handle."
+				}
+			],
+			"date": "2026-12-30",
+			"version": "0.124.1"
+		},
+		{
+			"changes": [
+				{
+					"kind": "fixed",
 					"summary": "SAML sign-in no longer asks for a password sign-in, which made Entra refuse everyone who used a passkey, Windows Hello or a phone. It reads the email address Entra sends, and accepts clocks up to two minutes apart.",
 					"symbols": [
 						"createNodeSamlAdapter"

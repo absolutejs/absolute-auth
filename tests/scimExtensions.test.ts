@@ -261,7 +261,7 @@ describe('/Schemas discovery', () => {
 });
 
 describe('/ResourceTypes discovery', () => {
-	test('GET /ResourceTypes lists User + Group with extension hooked into User', async () => {
+	test('GET /ResourceTypes lists User with extension, and no Group unless groups are handled', async () => {
 		const response = await app.handle(
 			new Request('http://localhost/scim/v2/ResourceTypes', {
 				headers: { authorization: authHeader }
@@ -279,7 +279,7 @@ describe('/ResourceTypes discovery', () => {
 		const groupType = body.Resources.find(
 			(resource: { id: string }) => resource.id === 'Group'
 		);
-		expect(groupType?.schema).toBe(GROUP_SCHEMA);
+		expect(groupType).toBeUndefined();
 	});
 
 	test('GET /ResourceTypes/:id returns one or 404', async () => {

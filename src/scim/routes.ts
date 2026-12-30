@@ -40,6 +40,19 @@ const unauthorized = () =>
 const notImplemented = () =>
 	scimError(SCIM_NOT_IMPLEMENTED, 'Group provisioning is not configured');
 
+const ListQuery = t.Object({
+	count: t.Optional(t.Numeric()),
+	filter: t.Optional(t.String()),
+	startIndex: t.Optional(t.Numeric())
+});
+
+const badFilter = () =>
+	scimError(
+		SCIM_BAD_REQUEST,
+		'Only filters like userName eq "someone@example.com" are supported',
+		'invalidFilter'
+	);
+
 export const scimRoutes = ({
 	customAttributes,
 	getScimGroup,
@@ -75,7 +88,9 @@ export const scimRoutes = ({
 	const resourceTypesLocation = (requestUrl: string) =>
 		`${new URL(requestUrl).origin}${scimRoute}/ResourceTypes`;
 	const usersEndpoint = `${scimRoute}/Users`;
-	const groupsEndpoint = `${scimRoute}/Groups`;
+	/* A directory told about groups sends them, and then reports every refusal. */
+	const groupsEndpoint =
+		onScimGroupCreate === undefined ? undefined : `${scimRoute}/Groups`;
 
 	return (
 		new Elysia()
@@ -136,7 +151,7 @@ export const scimRoutes = ({
 			})
 			.get(
 				usersRoute,
-				{ query: t.Object({ filter: t.Optional(t.String()) }) },
+				{ query: ListQuery },
 				async ({ headers, query, request }) => {
 					const organizationId = await resolveScimOrganization(
 						scimTokenStore,
@@ -144,8 +159,10 @@ export const scimRoutes = ({
 					);
 					if (organizationId === undefined) return unauthorized();
 
+					const filter = parseFilter(query.filter);
+					if (filter === null) return badFilter();
 					const users = await listScimUsers({
-						filter: parseFilter(query.filter),
+						filter,
 						organizationId
 					});
 					const resources = users.map((user) =>
@@ -156,7 +173,7 @@ export const scimRoutes = ({
 						)
 					);
 
-					return scimJson(listResponse(resources), SCIM_OK);
+					return scimJson(listResponse(resources, query), SCIM_OK);
 				}
 			)
 			.get(
@@ -303,7 +320,7 @@ export const scimRoutes = ({
 			})
 			.get(
 				groupsRoute,
-				{ query: t.Object({ filter: t.Optional(t.String()) }) },
+				{ query: ListQuery },
 				async ({ headers, query, request }) => {
 					const organizationId = await resolveScimOrganization(
 						scimTokenStore,
@@ -312,8 +329,10 @@ export const scimRoutes = ({
 					if (organizationId === undefined) return unauthorized();
 					if (listScimGroups === undefined) return notImplemented();
 
+					const filter = parseFilter(query.filter);
+					if (filter === null) return badFilter();
 					const groups = await listScimGroups({
-						filter: parseFilter(query.filter),
+						filter,
 						organizationId
 					});
 					const resources = groups.map((group) =>
@@ -323,7 +342,7 @@ export const scimRoutes = ({
 						)
 					);
 
-					return scimJson(listResponse(resources), SCIM_OK);
+					return scimJson(listResponse(resources, query), SCIM_OK);
 				}
 			)
 			.get(
