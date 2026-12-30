@@ -14,7 +14,11 @@
 				},
 				{
 					"kind": "added",
-					"summary": "SCIM lists honor startIndex and count, so Okta can read a directory page by page."
+					"summary": "SCIM lists honor startIndex and count, so Okta can read a directory page by page.",
+					"symbols": [
+						"scimRoutes",
+						"createAuthApplications"
+					]
 				},
 				{
 					"kind": "fixed",
