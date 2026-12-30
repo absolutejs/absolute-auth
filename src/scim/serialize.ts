@@ -23,7 +23,11 @@ const RESOURCE_TYPE_SCHEMA =
 const SCIM_CONTENT_TYPE = 'application/scim+json';
 const FILTER_MAX_RESULTS = 200;
 
-const FILTER_PATTERN = /^\s*(\w[\w.]*)\s+eq\s+"([^"]*)"\s*$/u;
+const FILTER_PATTERN = /^\s*(\w[\w.]*)\s+eq\s+"((?:[^"\\]|\\.)*)"\s*$/iu;
+/** Attribute names are the same in any case, so hooks can compare them as written here. */
+const FILTER_ATTRIBUTES = ['displayName', 'externalId', 'id', 'userName'];
+
+export type ScimPage = { count?: number; startIndex?: number };
 
 const mergeCustomSchemas = (
 	resource: Record<string, unknown>,
@@ -117,7 +121,7 @@ export const parseUserInput = (
 	const custom = map === undefined ? undefined : map.fromScim(bodyRecord);
 
 	return {
-		active: typeof active === 'boolean' ? active : true,
+		active: booleanValue(active) ?? true,
 		custom,
 		displayName: stringField(body, 'displayName'),
 		email: primaryEmail(Reflect.get(body, 'emails')),
@@ -128,38 +132,45 @@ export const parseUserInput = (
 	};
 };
 
-const applyValueObject = (target: ScimUserInput, value: object) => {
-	const active = Reflect.get(value, 'active');
-	if (typeof active === 'boolean') target.active = active;
-	const userName = stringField(value, 'userName');
-	if (userName !== undefined) target.userName = userName;
-	const displayName = stringField(value, 'displayName');
-	if (displayName !== undefined) target.displayName = displayName;
-	const externalId = stringField(value, 'externalId');
-	if (externalId !== undefined) target.externalId = externalId;
+/** Entra sends `active` as the words "True" and "False" unless an app asks it not to. Read as
+ *  anything else, someone who left the company would stay signed in. */
+const booleanValue = (value: unknown) => {
+	if (typeof value === 'boolean') return value;
+	const word = typeof value === 'string' ? value.trim().toLowerCase() : '';
+	if (word === 'true') return true;
+
+	return word === 'false' ? false : undefined;
 };
+
+const CORE_PREFIX = `${USER_SCHEMA}:`.toLowerCase();
+const EMAIL_PATH = /^emails(?:\[[^\]]*\])?(?:\.value)?$/u;
 
 const applyPathValue = (
 	target: ScimUserInput,
 	path: string,
 	value: unknown
 ) => {
-	const key = path.toLowerCase();
-	if (key === 'active' && typeof value === 'boolean') target.active = value;
-	if (key === 'username' && typeof value === 'string')
-		target.userName = value;
-	if (key === 'displayname' && typeof value === 'string') {
-		target.displayName = value;
+	const lower = path.trim().toLowerCase();
+	const key = lower.startsWith(CORE_PREFIX)
+		? lower.slice(CORE_PREFIX.length)
+		: lower;
+	if (key === 'active') target.active = booleanValue(value) ?? target.active;
+	if (EMAIL_PATH.test(key))
+		target.email =
+			typeof value === 'string'
+				? value
+				: (primaryEmail(value) ?? target.email);
+	if (key === 'name' && typeof value === 'object' && value !== null) {
+		target.givenName = stringField(value, 'givenName') ?? target.givenName;
+		target.familyName =
+			stringField(value, 'familyName') ?? target.familyName;
 	}
-	if (key === 'externalid' && typeof value === 'string') {
-		target.externalId = value;
-	}
-	if (key === 'name.givenname' && typeof value === 'string') {
-		target.givenName = value;
-	}
-	if (key === 'name.familyname' && typeof value === 'string') {
-		target.familyName = value;
-	}
+	if (typeof value !== 'string') return;
+	if (key === 'username') target.userName = value;
+	if (key === 'displayname') target.displayName = value;
+	if (key === 'externalid') target.externalId = value;
+	if (key === 'name.givenname') target.givenName = value;
+	if (key === 'name.familyname') target.familyName = value;
 };
 
 const applyOperation = (target: ScimUserInput, operation: unknown) => {
@@ -174,9 +185,11 @@ const applyOperation = (target: ScimUserInput, operation: unknown) => {
 
 		return;
 	}
-	if (typeof value === 'object' && value !== null) {
-		applyValueObject(target, value);
-	}
+	// Without a path the value names each attribute itself, often as a whole path.
+	if (typeof value === 'object' && value !== null)
+		Object.entries(value).forEach(([key, entry]) =>
+			applyPathValue(target, key, entry)
+		);
 };
 
 // Merge a SCIM PatchOp body onto an existing user, producing the replacement input. Covers the
@@ -203,23 +216,38 @@ export const applyPatch = (user: ScimUser, body: unknown) => {
 
 	return next;
 };
-export const listResponse = (resources: Record<string, unknown>[]) => ({
-	itemsPerPage: resources.length,
-	Resources: resources,
-	schemas: [LIST_SCHEMA],
-	startIndex: 1,
-	totalResults: resources.length
-});
+/** One page of a list. Okta reads a directory page by page, and stops at `totalResults`. */
+export const listResponse = (
+	resources: Record<string, unknown>[],
+	{ count, startIndex }: ScimPage = {}
+) => {
+	const first = Math.max(Math.trunc(startIndex ?? 1) || 1, 1);
+	const size = Math.max(Math.trunc(count ?? resources.length) || 0, 0);
+	const page = resources.slice(first - 1, first - 1 + size);
+
+	return {
+		itemsPerPage: page.length,
+		Resources: page,
+		schemas: [LIST_SCHEMA],
+		startIndex: first,
+		totalResults: resources.length
+	};
+};
+/** Undefined when there is none, null when it is not one we can answer. Listing everyone
+ *  instead would let a directory match the wrong person. */
 export const parseFilter = (
 	filter: string | undefined
-): ScimFilter | undefined => {
-	if (filter === undefined) return undefined;
+): ScimFilter | null | undefined => {
+	if (filter === undefined || filter.trim() === '') return undefined;
 	const match = FILTER_PATTERN.exec(filter);
-	const attribute = match?.[1];
-	const value = match?.[2];
-	if (attribute === undefined || value === undefined) return undefined;
+	const [, typed, quoted] = match ?? [];
+	if (typed === undefined || quoted === undefined) return null;
+	const attribute =
+		FILTER_ATTRIBUTES.find(
+			(known) => known.toLowerCase() === typed.toLowerCase()
+		) ?? typed;
 
-	return { attribute, value };
+	return { attribute, value: quoted.replaceAll(/\\(["\\])/gu, '$1') };
 };
 export const scimError = (
 	httpStatus: number,
@@ -418,12 +446,12 @@ const resourceTypeGroup = (location: string, groupsEndpoint: string) => ({
 	schemas: [RESOURCE_TYPE_SCHEMA]
 });
 
-// `/ResourceTypes` — both User + Group, with the consumer's extension schemas attached
+// `/ResourceTypes` — User, and Group when the consumer answers for groups, with the consumer's extension schemas attached
 // to the User type (the only one extensions land on in practice).
 export const resourceTypeList = (
 	location: string,
 	usersEndpoint: string,
-	groupsEndpoint: string,
+	groupsEndpoint: string | undefined,
 	extras: ScimSchemaDefinition[] = []
 ) =>
 	listResponse([
@@ -432,7 +460,9 @@ export const resourceTypeList = (
 			usersEndpoint,
 			extras.map((schema) => schema.id)
 		),
-		resourceTypeGroup(`${location}/Group`, groupsEndpoint)
+		...(groupsEndpoint === undefined
+			? []
+			: [resourceTypeGroup(`${location}/Group`, groupsEndpoint)])
 	]);
 
 // `/ResourceTypes/:id` — one resource type by name.
@@ -440,7 +470,7 @@ export const resourceTypeOne = (
 	location: string,
 	id: string,
 	usersEndpoint: string,
-	groupsEndpoint: string,
+	groupsEndpoint: string | undefined,
 	extras: ScimSchemaDefinition[] = []
 ) => {
 	if (id === 'User') {
@@ -450,7 +480,8 @@ export const resourceTypeOne = (
 			extras.map((schema) => schema.id)
 		);
 	}
-	if (id === 'Group') return resourceTypeGroup(location, groupsEndpoint);
+	if (id === 'Group' && groupsEndpoint !== undefined)
+		return resourceTypeGroup(location, groupsEndpoint);
 
 	return undefined;
 };
