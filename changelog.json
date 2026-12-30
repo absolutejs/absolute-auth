@@ -8,6 +8,7 @@
 					"kind": "added",
 					"summary": "onPasswordResetUnavailable: when someone asks to reset a password that can't be reset, your app is told the address and why (no account, a sign-up never confirmed, or a disabled password), so you can email that inbox instead of leaving its owner waiting. Whoever asked still gets the same answer every time.",
 					"symbols": [
+						"CredentialsConfig",
 						"credentialsPasswordReset"
 					]
 				}
