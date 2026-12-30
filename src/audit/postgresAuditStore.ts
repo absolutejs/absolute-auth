@@ -26,6 +26,7 @@ const toEvent = (row: AuditRow): AuditEvent => {
 
 	return {
 		at: row.at_ms,
+		id: row.id,
 		ip: row.ip ?? undefined,
 		metadata: row.metadata_json ?? undefined,
 		organizationId: row.organization_id ?? undefined,
@@ -42,7 +43,7 @@ export const createPostgresAuditSink = <DB extends AnyPgDatabase>(
 	append: async (event) => {
 		await db.insert(auditEventsTable).values({
 			at_ms: event.at,
-			id: crypto.randomUUID(),
+			id: event.id ?? crypto.randomUUID(),
 			ip: event.ip ?? null,
 			metadata_json: event.metadata ?? null,
 			organization_id: event.organizationId ?? null,

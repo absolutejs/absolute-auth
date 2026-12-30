@@ -38,6 +38,7 @@ export type AuditEventType =
 	| 'setup_session_created'
 	| 'sso_connection_configured'
 	| 'sso_login'
+	| 'sso_login_failed'
 	| 'token_refreshed'
 	| 'token_revoked'
 	| 'webauthn_authenticated'
@@ -83,6 +84,7 @@ export const AUDIT_EVENT_TYPES: readonly AuditEventType[] = [
 	'setup_session_created',
 	'sso_connection_configured',
 	'sso_login',
+	'sso_login_failed',
 	'token_refreshed',
 	'token_revoked',
 	'webauthn_authenticated',
@@ -96,6 +98,8 @@ export const isAuditEventType = (value: string): value is AuditEventType =>
 
 export type AuditEvent = {
 	at: number;
+	/** The same for every sink, so a receiver can drop an event it already has. */
+	id?: string;
 	ip?: string;
 	metadata?: Record<string, unknown>;
 	organizationId?: OrganizationId;
