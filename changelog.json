@@ -5,6 +5,62 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Audit: company sign-ins (sso_login, and the new sso_login_failed with its reason) and directory changes (scim_provision) are recorded, with the person and the company. They were in the list of events but never emitted.",
+					"symbols": [
+						"AuditEventType",
+						"AUDIT_EVENT_TYPES"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "Audit events have an id, the same in every sink. Tamper-evident chains written before still verify.",
+					"symbols": [
+						"AuditEvent",
+						"createPostgresAuditSink",
+						"hashAuditEvent"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "Audit: name clientIpHeader, the header your proxy puts the visitor's address in, and every event carries it as ip.",
+					"symbols": [
+						"AuditConfig",
+						"createAuditEmitter"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "Audit: signing out says who. Signing out through an app (end_session) is recorded too.",
+					"symbols": [
+						"oidcProviderRoutes"
+					]
+				},
+				{
+					"kind": "changed",
+					"summary": "createSiemLogStream gives up on an endpoint after 5 seconds and reports what was refused or unanswered through onDeliveryError. Before, both were silent. Datadog entries now carry a message and timestamp, Splunk ones their time.",
+					"symbols": [
+						"createSiemLogStream"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "sendSiemBatch sends several audit events to Datadog, Splunk or any HTTPS address in one request and says whether they were accepted, so a caller can keep and retry them. It takes your own fetch: pass createEgressGuardedFetch() when someone else chose the address.",
+					"symbols": [
+						"sendSiemBatch",
+						"SiemDelivery",
+						"SiemDeliveryOptions",
+						"SiemEvent",
+						"SiemFetch"
+					]
+				}
+			],
+			"date": "2026-12-30",
+			"version": "0.125.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "SCIM: a filter that is not understood is refused (400, invalidFilter) instead of answered with everyone. Attribute names and eq are read in any case."
 				},

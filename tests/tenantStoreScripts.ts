@@ -417,11 +417,23 @@ export const storeScripts: Record<string, StoreScript> = {
 		seed: (mark) => [
 			[
 				'append',
-				{ at: PAST, metadata: { mark }, type: 'logout', userId: USER }
+				{
+					at: PAST,
+					id: `${mark}-out`,
+					metadata: { mark },
+					type: 'logout',
+					userId: USER
+				}
 			],
 			[
 				'append',
-				{ at: NOW, metadata: { mark }, type: 'register', userId: USER }
+				{
+					at: NOW,
+					id: `${mark}-in`,
+					metadata: { mark },
+					type: 'register',
+					userId: USER
+				}
 			]
 		],
 		use: () => [

@@ -16,13 +16,16 @@ import {
 	agentOAuthGuideUrl,
 	generateAgentOAuthGuide
 } from './agents/oauthGuide';
+import { withClientIp } from './audit/clientIp';
 import { createAuditEmitter, type AuditEmitter } from './audit/config';
 import {
 	composeCallbackAudit,
 	composeCredentialsAudit,
 	composeMfaAudit,
 	composeRevocationAudit,
-	composeSignOutAudit
+	composeScimAudit,
+	composeSignOutAudit,
+	composeSsoAudit
 } from './audit/wrap';
 import { createAuthContext } from './authContext';
 import { complianceRoutes } from './compliance/routes';
@@ -443,8 +446,14 @@ const buildAuthApplications = async <UserType>(input: AuthConfig<UserType>) => {
 		? composeRevocationAudit(onRevocationSuccess, auditEmit)
 		: onRevocationSuccess;
 	const auditedOnSignOut = auditEmit
-		? composeSignOutAudit(onSignOut, auditEmit)
+		? composeSignOutAudit(onSignOut, auditEmit, audit?.getUserId)
 		: onSignOut;
+	const auditedScim =
+		scim && auditEmit ? composeScimAudit(scim, auditEmit) : scim;
+	const auditedSso =
+		sso && auditEmit
+			? composeSsoAudit(sso, auditEmit, audit?.getUserId)
+			: sso;
 
 	const pluginSeed = pluginDependencySeed(input);
 	const coreRoutes = new Elysia({
@@ -543,19 +552,19 @@ const buildAuthApplications = async <UserType>(input: AuthConfig<UserType>) => {
 			? sessionRoutes<UserType>({ ...sessions, authSessionStore })
 			: new Elysia(),
 
-		sso
+		auditedSso
 			? oidcSsoRoutes<UserType>({
-					...sso,
+					...auditedSso,
 					authSessionStore,
 					cookieSecure: resolvedCookieSecure
 				})
 			: new Elysia(),
-		sso && sso.samlAdapter
+		auditedSso && auditedSso.samlAdapter
 			? samlSsoRoutes<UserType>({
-					...sso,
+					...auditedSso,
 					authSessionStore,
 					cookieSecure: resolvedCookieSecure,
-					samlAdapter: sso.samlAdapter
+					samlAdapter: auditedSso.samlAdapter
 				})
 			: new Elysia()
 	]);
@@ -569,12 +578,13 @@ const buildAuthApplications = async <UserType>(input: AuthConfig<UserType>) => {
 					ssoRoute: sso.ssoRoute
 				})
 			: new Elysia(),
-		scim ? scimRoutes(scim) : new Elysia(),
+		auditedScim ? scimRoutes(auditedScim) : new Elysia(),
 		apikeys ? apiKeysRoutes(apikeys) : new Elysia(),
 		oidcConfig
 			? oidcProviderRoutes<UserType>({
 					...oidcConfig,
-					authSessionStore
+					authSessionStore,
+					emit: auditEmit
 				})
 			: new Elysia(),
 		organizations
@@ -672,6 +682,15 @@ const buildAuthApplications = async <UserType>(input: AuthConfig<UserType>) => {
 		emit: auditEmit,
 		seedSource: configuration
 	});
+
+	const clientIpHeader = audit?.clientIpHeader;
+	if (clientIpHeader !== undefined)
+		[coreRoutes, featureRoutes].forEach((routes: AnyElysia) =>
+			routes.wrap(
+				(handle) => (request) =>
+					withClientIp(request, clientIpHeader, () => handle(request))
+			)
+		);
 
 	return { authContext, coreRoutes, featureRoutes };
 };
@@ -940,8 +959,15 @@ export {
 	verifyAuditChain
 } from './audit/integrity';
 export type { AuditChainResult, AuditIntegrity } from './audit/integrity';
-export { createSiemLogStream } from './audit/siem';
-export type { SiemEndpoint, SiemFormat } from './audit/siem';
+export { createSiemLogStream, sendSiemBatch } from './audit/siem';
+export type {
+	SiemDelivery,
+	SiemDeliveryOptions,
+	SiemEndpoint,
+	SiemEvent,
+	SiemFetch,
+	SiemFormat
+} from './audit/siem';
 export * from './abuse/captcha';
 export * from './abuse/config';
 export * from './authorization/config';

@@ -176,7 +176,8 @@ export const createTamperEvidentSink = ({
 	};
 };
 
-// Hash an event into the chain. Excludes the integrity link itself so verification is stable.
+// Hash an event into the chain. Excludes the integrity link itself so verification is stable,
+// and the id, which a store may have given it.
 export const hashAuditEvent = async (
 	event: AuditEvent,
 	previousHash: string,
@@ -184,6 +185,7 @@ export const hashAuditEvent = async (
 ) => {
 	const message = `${previousHash}.${stableStringify({
 		...event,
+		id: undefined,
 		metadata: cleanMetadata(event.metadata)
 	})}`;
 

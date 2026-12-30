@@ -1,5 +1,6 @@
 import { Elysia, t } from 'elysia';
 import { MILLISECONDS_IN_A_MINUTE } from '../constants';
+import type { AuditEmitter } from '../audit/config';
 import { constantTimeEqual, generateSecureToken, hashToken } from '../crypto';
 import { loadSessionFromSource } from '../session/access';
 import { clearSession } from '../session/promote';
@@ -196,12 +197,14 @@ const readBasicAuth = (authorization: string | undefined) => {
 export const oidcProviderRoutes = <UserType>(
 	config: OidcProviderConfig<UserType> & {
 		authSessionStore?: AuthSessionStore<UserType>;
+		emit?: AuditEmitter;
 	}
 ) => {
 	const {
 		authorizationCodeStore,
 		authSessionStore,
 		clientStore,
+		emit,
 		getClaims,
 		getGrantedScopes,
 		getUserId,
@@ -799,6 +802,12 @@ export const oidcProviderRoutes = <UserType>(
 		});
 
 		if (resolvedSub !== undefined) {
+			await emit?.({
+				at: Date.now(),
+				metadata: { clientId },
+				type: 'logout',
+				userId: resolvedSub
+			});
 			await fanOutBackchannelLogout({
 				config,
 				skipClientId: clientId,
