@@ -71,12 +71,18 @@ const sign = (xml: string, element: string) => {
 	return signer.getSignedXml();
 };
 
-// The assertion is signed, then the Response around it, as node-saml requires.
+// The assertion is signed, then the Response around it, as Okta does. Entra and Google
+// leave the Response unsigned.
 const samlResponse = (input: {
 	answers?: string;
+	attributes?: Record<string, string>;
 	expiresAt?: number;
+	nameId?: string;
+	notBefore?: number;
 	responseAnswers?: string;
+	signed?: 'assertion' | 'both' | 'response';
 }) => {
+	const { signed = 'both' } = input;
 	const now = new Date().toISOString();
 	const attribute = (name: string, value?: string) =>
 		value === undefined ? '' : ` ${name}="${value}"`;
@@ -86,13 +92,27 @@ const samlResponse = (input: {
 			? undefined
 			: new Date(input.expiresAt).toISOString()
 	);
-	const assertion = `<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_assertion1" Version="2.0" IssueInstant="${now}"><saml:Issuer>urn:idp</saml:Issuer><saml:Subject><saml:NameID>sam@acme.test</saml:NameID><saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer"><saml:SubjectConfirmationData Recipient="${ACS_URL}"${expiry}${attribute('InResponseTo', input.answers)}/></saml:SubjectConfirmation></saml:Subject><saml:Conditions${expiry}><saml:AudienceRestriction><saml:Audience>https://app.test</saml:Audience></saml:AudienceRestriction></saml:Conditions><saml:AuthnStatement AuthnInstant="${now}" SessionIndex="idx-1"/></saml:Assertion>`;
+	const notBefore = attribute(
+		'NotBefore',
+		input.notBefore === undefined
+			? undefined
+			: new Date(input.notBefore).toISOString()
+	);
+	const attributes = Object.entries(input.attributes ?? {})
+		.map(
+			([name, value]) =>
+				`<saml:Attribute Name="${name}"><saml:AttributeValue>${value}</saml:AttributeValue></saml:Attribute>`
+		)
+		.join('');
+	const statement =
+		attributes === ''
+			? ''
+			: `<saml:AttributeStatement>${attributes}</saml:AttributeStatement>`;
+	const assertion = `<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_assertion1" Version="2.0" IssueInstant="${now}"><saml:Issuer>urn:idp</saml:Issuer><saml:Subject><saml:NameID>${input.nameId ?? 'sam@acme.test'}</saml:NameID><saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer"><saml:SubjectConfirmationData Recipient="${ACS_URL}"${expiry}${attribute('InResponseTo', input.answers)}/></saml:SubjectConfirmation></saml:Subject><saml:Conditions${notBefore}${expiry}><saml:AudienceRestriction><saml:Audience>https://app.test</saml:Audience></saml:AudienceRestriction></saml:Conditions><saml:AuthnStatement AuthnInstant="${now}" SessionIndex="idx-1"/>${statement}</saml:Assertion>`;
+	const response = `<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" ID="_response1" Version="2.0" IssueInstant="${now}"${attribute('InResponseTo', input.responseAnswers)}><samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status>${signed === 'response' ? assertion : sign(assertion, 'Assertion')}</samlp:Response>`;
 
 	return Buffer.from(
-		sign(
-			`<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" ID="_response1" Version="2.0" IssueInstant="${now}"${attribute('InResponseTo', input.responseAnswers)}><samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status>${sign(assertion, 'Assertion')}</samlp:Response>`,
-			'Response'
-		)
+		signed === 'assertion' ? response : sign(response, 'Response')
 	).toString('base64');
 };
 
@@ -113,11 +133,66 @@ describe('node-saml adapter', () => {
 		});
 		const request = new URL(url).searchParams.get('SAMLRequest') ?? '';
 
+		const xml = Buffer.from(
+			Bun.inflateSync(Buffer.from(request, 'base64'))
+		).toString();
+
+		expect(xml).toContain('ID="_s123"');
+		// Entra turns away everyone who signed in some other way than it names.
+		expect(xml).not.toContain('RequestedAuthnContext');
+	});
+
+	test('accepts a signed assertion in an unsigned Response', async () => {
+		const profile = await validate({
+			answers: '_s123',
+			expiresAt: Date.now() + LIFETIME_MS,
+			signed: 'assertion'
+		});
+
+		expect(profile).toMatchObject({
+			inResponseTo: '_s123',
+			nameId: 'sam@acme.test'
+		});
+	});
+
+	test('refuses an unsigned assertion, whatever is signed around it', () => {
 		expect(
-			Buffer.from(
-				Bun.inflateSync(Buffer.from(request, 'base64'))
-			).toString()
-		).toContain('ID="_s123"');
+			validate({
+				answers: '_s123',
+				expiresAt: Date.now() + LIFETIME_MS,
+				signed: 'response'
+			})
+		).rejects.toThrow('Invalid signature');
+	});
+
+	test('takes the address Entra sends over its user name', async () => {
+		const profile = await validate({
+			answers: '_s123',
+			attributes: {
+				'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress':
+					'sam@acme.test'
+			},
+			expiresAt: Date.now() + LIFETIME_MS,
+			nameId: 'sam@acme.onmicrosoft.com'
+		});
+
+		expect(profile).toMatchObject({
+			email: 'sam@acme.test',
+			nameId: 'sam@acme.onmicrosoft.com'
+		});
+	});
+
+	test('allows for a clock that is a little off, and no more', async () => {
+		const startingIn = (delay: number) => ({
+			answers: '_s123',
+			expiresAt: Date.now() + LIFETIME_MS,
+			notBefore: Date.now() + delay
+		});
+
+		expect((await validate(startingIn(60_000))).nameId).toBe(
+			'sam@acme.test'
+		);
+		expect(validate(startingIn(240_000))).rejects.toThrow('not yet valid');
 	});
 
 	test('reads the id, expiry and request from the signed assertion', async () => {
@@ -150,7 +225,8 @@ describe('node-saml adapter', () => {
 		const changed = Buffer.from(
 			samlResponse({
 				answers: '_s123',
-				expiresAt: Date.now() + LIFETIME_MS
+				expiresAt: Date.now() + LIFETIME_MS,
+				signed: 'assertion'
 			}),
 			'base64'
 		)
@@ -163,7 +239,7 @@ describe('node-saml adapter', () => {
 				connection: connection(),
 				samlResponse: Buffer.from(changed).toString('base64')
 			})
-		).rejects.toThrow('Invalid document signature');
+		).rejects.toThrow('Invalid signature');
 	});
 });
 

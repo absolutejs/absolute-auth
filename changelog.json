@@ -5,6 +5,33 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "SAML sign-in no longer asks for a password sign-in, which made Entra refuse everyone who used a passkey, Windows Hello or a phone. It reads the email address Entra sends, and accepts clocks up to two minutes apart.",
+					"symbols": [
+						"createNodeSamlAdapter"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "SAML sign-in works with Microsoft Entra and Google Workspace as they come: a Response may be left unsigned when the assertion inside it is signed. An unsigned assertion is still refused.",
+					"symbols": [
+						"createNodeSamlAdapter"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "The setup portal shows the SAML entity ID that sign-in really uses, the origin of your site. It showed the metadata address, which sign-in then refused as audience.",
+					"symbols": [
+						"portalRoutes"
+					]
+				}
+			],
+			"date": "2026-12-30",
+			"version": "0.124.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "onPasswordResetUnavailable: when someone asks to reset a password that can't be reset, your app is told the address and why (no account, a sign-up never confirmed, or a disabled password), so you can email that inbox instead of leaving its owner waiting. Whoever asked still gets the same answer every time.",
 					"symbols": [
