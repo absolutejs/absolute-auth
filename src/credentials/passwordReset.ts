@@ -21,6 +21,7 @@ export const credentialsPasswordResetRoute = <
 	credentialStore,
 	getUserByEmail,
 	onPasswordReset,
+	onPasswordResetUnavailable,
 	onSendEmail,
 	passwordPolicy,
 	recoveryDelivery,
@@ -34,8 +35,8 @@ export const credentialsPasswordResetRoute = <
 			`${resetPasswordRoute}/request`,
 			{ body: t.Object({ email: t.String() }) },
 			({ body: { email }, status }) => {
-				const normalizedEmail =
-					normalizeEmailAddress(email) ?? email.trim().toLowerCase();
+				const address = normalizeEmailAddress(email);
+				const normalizedEmail = address ?? email.trim().toLowerCase();
 				deferRecovery('password_reset', recoveryDelivery, async () => {
 					const credential =
 						await credentialStore.getCredentialByEmail(
@@ -53,25 +54,37 @@ export const credentialsPasswordResetRoute = <
 					const established =
 						credential !== undefined &&
 						credential.registrationData === undefined;
+					const disabled =
+						(credential?.status ?? 'active') !== 'active';
 					const recoverable =
-						(credential?.status ?? 'active') === 'active' &&
+						!disabled &&
 						(established ||
 							Boolean(await getUserByEmail(normalizedEmail)));
-					if (recoverable) {
-						const token = generateSecureToken();
-						const expiresAt = Date.now() + resetTokenDurationMs;
-						await credentialStore.saveResetToken({
+					if (!recoverable) {
+						// Nothing that is not an address gets a message.
+						if (address === null) return;
+						const missing =
+							credential === undefined ? 'unknown' : 'pending';
+						await onPasswordResetUnavailable?.({
 							email: normalizedEmail,
-							expiresAt,
-							tokenHash: await hashToken(token)
+							reason: disabled ? 'disabled' : missing
 						});
-						await onSendEmail({
-							email: normalizedEmail,
-							expiresAt,
-							token,
-							type: 'reset_password'
-						});
+
+						return;
 					}
+					const token = generateSecureToken();
+					const expiresAt = Date.now() + resetTokenDurationMs;
+					await credentialStore.saveResetToken({
+						email: normalizedEmail,
+						expiresAt,
+						tokenHash: await hashToken(token)
+					});
+					await onSendEmail({
+						email: normalizedEmail,
+						expiresAt,
+						token,
+						type: 'reset_password'
+					});
 				});
 
 				return status('OK', { status: 'reset_requested' });

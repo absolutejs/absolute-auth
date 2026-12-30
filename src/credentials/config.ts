@@ -29,6 +29,10 @@ export type CredentialEmailMessage = {
 // The consumer owns the user table; the package asks for users through these hooks and
 // owns only password hashes + tokens via `credentialStore`. Every block is additive and
 // routes are overridable, matching the existing OAuth config surface.
+/** Why a password cannot be reset: `unknown` when no account or password has this address,
+ *  `pending` when a sign-up was never confirmed, `disabled` when the password is not active. */
+export type PasswordResetUnavailableReason = 'disabled' | 'pending' | 'unknown';
+
 export type CredentialsConfig<UserType> = {
 	recoveryDelivery?: RecoveryDelivery;
 	// When true, a successful login also checks the password against HIBP; if it
@@ -97,6 +101,13 @@ export type CredentialsConfig<UserType> = {
 	 *  `revealRegistrationConflicts` is true. */
 	onExistingAccount?: (context: { email: string }) => void | Promise<void>;
 	onPasswordReset?: (context: { email: string }) => void | Promise<void>;
+	/** Called when someone asks to reset a password that cannot be reset. The answer to
+	 *  them stays the same either way; this is where to tell the inbox itself, so nobody
+	 *  waits for a link that never comes. Runs with the reset email, after the answer. */
+	onPasswordResetUnavailable?: (context: {
+		email: string;
+		reason: PasswordResetUnavailableReason;
+	}) => void | Promise<void>;
 	onRegistrationSuccess?: (context: {
 		email: string;
 		user: UserType;
