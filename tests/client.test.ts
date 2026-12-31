@@ -138,9 +138,11 @@ describe('createAuthClient', () => {
 
 		await client.mfa.status();
 		await client.mfa.disable();
+		await client.mfa.replaceBackupCodes();
 		expect(calls).toEqual([
 			{ method: 'GET', url: '/auth/mfa' },
-			{ method: 'DELETE', url: '/auth/mfa' }
+			{ method: 'DELETE', url: '/auth/mfa' },
+			{ method: 'POST', url: '/auth/mfa/backup-codes' }
 		]);
 	});
 

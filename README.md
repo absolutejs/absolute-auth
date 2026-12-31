@@ -720,6 +720,10 @@ receipt in factor JSON, replayable for ten minutes after a valid TOTP and recent
 sign-in. The receipt key is domain-separated and derived from the TOTP secret;
 consumed codes are excluded from replay. Normal verification stores hashes only.
 
+POST `/auth/mfa/backup-codes` replaces the recovery codes of someone who has a
+factor and returns the new ones once. Like other changes to MFA it needs a recent
+sign-in. The old codes stop working at once.
+
 SMS sign-in state is isolated by account, pending session, and selected phone.
 `getSmsChallengeStore` must provide durable atomic claim/finalize/consume/failure/
 rollback operations for that scope. The Postgres implementation uses the

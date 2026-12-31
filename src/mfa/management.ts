@@ -3,7 +3,9 @@ import { Elysia, t } from 'elysia';
 import { loadSessionFromSource } from '../session/access';
 import { sessionStore } from '../session/state';
 import { userSessionIdTypebox } from '../typebox';
+import { generateBackupCodes } from './backupCodes';
 import {
+	DEFAULT_BACKUP_CODE_COUNT,
 	DEFAULT_MFA_MANAGEMENT_AUTH_MAX_AGE_MS,
 	type MfaRouteProps
 } from './config';
@@ -12,6 +14,7 @@ import {
 	getMfaFactors,
 	isMfaEnrolled,
 	type MfaFactorType,
+	type MFAStore,
 	withMfaFactors
 } from './types';
 
@@ -56,12 +59,41 @@ const publicFactors = (
 				}))
 		: [];
 
+const MAX_REPLACE_RETRIES = 5;
+
+/** New recovery codes in place of the old ones. A sign-in may spend a code meanwhile, so
+ *  it saves only over what it read and otherwise reads again. */
+const replaceBackupCodes = async (
+	input: { backupCodeCount: number; mfaStore: MFAStore; userId: string },
+	retries = MAX_REPLACE_RETRIES
+): Promise<{ backupCodes: string[] } | 'busy' | 'off'> => {
+	const enrollment = await input.mfaStore.getEnrollment(input.userId);
+	if (!enrollment) return 'off';
+	const factors = getMfaFactors(enrollment);
+	if (!factors.some((factor) => factor.verified)) return 'off';
+	if (retries === 0) return 'busy';
+	const { codes, hashes } = await generateBackupCodes(input.backupCodeCount);
+	const saved = await input.mfaStore.saveTotpEnrollment({
+		enrollment: withMfaFactors(
+			{ ...enrollment, backupCodeHashes: hashes, updatedAt: Date.now() },
+			factors
+		),
+		expected: enrollment
+	});
+
+	return saved
+		? { backupCodes: codes }
+		: replaceBackupCodes(input, retries - 1);
+};
+
 export const mfaManagementRoutes = <UserType>({
 	authSessionStore,
+	backupCodeCount = DEFAULT_BACKUP_CODE_COUNT,
 	getUserId,
 	managementRoute = '/auth/mfa',
 	managementAuthMaxAgeMs = DEFAULT_MFA_MANAGEMENT_AUTH_MAX_AGE_MS,
-	mfaStore
+	mfaStore,
+	onBackupCodesReplaced
 }: MfaRouteProps<UserType>) =>
 	new Elysia()
 		.use(sessionStore<UserType>())
@@ -131,6 +163,51 @@ export const mfaManagementRoutes = <UserType>({
 				await mfaStore.removeEnrollment(getUserId(userSession.user));
 
 				return status('OK', { status: 'disabled' as const });
+			}
+		)
+		.post(
+			`${managementRoute}/backup-codes`,
+			{ cookie: t.Cookie({ user_session_id: userSessionIdTypebox }) },
+			async ({
+				cookie: { user_session_id },
+				status,
+				store: { session }
+			}) => {
+				const userSession = await loadSessionFromSource({
+					authSessionStore,
+					session,
+					userSessionId: user_session_id.value
+				});
+				if (!userSession) {
+					return status('Unauthorized', 'Authentication required');
+				}
+				if (
+					!hasRecentAuthentication(
+						userSession,
+						managementAuthMaxAgeMs
+					)
+				) {
+					return status(
+						'Unauthorized',
+						recentAuthenticationRequired()
+					);
+				}
+				const userId = getUserId(userSession.user);
+				const result = await replaceBackupCodes({
+					backupCodeCount,
+					mfaStore,
+					userId
+				});
+				if (result === 'off')
+					return status('Not Found', 'No MFA factor is set up');
+				if (result === 'busy')
+					return status(
+						'Conflict',
+						'Enrollment changed. Please try again.'
+					);
+				await onBackupCodesReplaced?.({ userId });
+
+				return status('OK', result);
 			}
 		)
 		.delete(

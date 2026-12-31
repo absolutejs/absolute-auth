@@ -95,6 +95,15 @@ export const composeMfaAudit = <UserType>(
 	emit: AuditEmitter
 ): MfaConfig<UserType> => ({
 	...mfa,
+	onBackupCodesReplaced: async (context) => {
+		await emit({
+			at: Date.now(),
+			type: 'mfa_backup_codes_replaced',
+			userId: context.userId
+		});
+
+		return mfa.onBackupCodesReplaced?.(context);
+	},
 	onMfaChallengeError: async (context) => {
 		await emit({
 			at: Date.now(),

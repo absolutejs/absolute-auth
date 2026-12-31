@@ -6,6 +6,30 @@
 			"changes": [
 				{
 					"kind": "added",
+					"summary": "onBackupCodesReplaced and the audit event mfa_backup_codes_replaced tell you when someone replaced their recovery codes",
+					"symbols": [
+						"MfaConfig",
+						"AuditEventType"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "People with a second step can replace their recovery codes: POST /auth/mfa/backup-codes, or mfa.replaceBackupCodes() in the browser client. It needs a recent sign-in, and the old codes stop working at once",
+					"symbols": [
+						"mfaManagementRoutes",
+						"mfaRoutes",
+						"createAuthApplications",
+						"createAuthClient"
+					]
+				}
+			],
+			"date": "2026-12-31",
+			"version": "0.128.0"
+		},
+		{
+			"changes": [
+				{
+					"kind": "added",
 					"summary": "@absolutejs/auth/import reads the user exports of Auth0 and Clerk, in a browser or on a server: Clerk's dashboard CSV with its password digests and authenticator secrets, users from Clerk's API, Auth0's NDJSON and CSV, and the separate password file Auth0's support sends",
 					"symbols": [
 						"readUserExport",
