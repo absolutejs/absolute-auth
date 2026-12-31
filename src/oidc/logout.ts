@@ -122,7 +122,7 @@ export const mintLogoutToken = async <UserType>({
 	sub
 }: {
 	clientId: string;
-	config: OidcProviderConfig<UserType>;
+	config: Pick<OidcProviderConfig<UserType>, 'issuer' | 'signingKey'>;
 	now?: number;
 	sub: string;
 }) =>
