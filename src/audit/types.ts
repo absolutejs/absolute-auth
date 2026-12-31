@@ -23,6 +23,7 @@ export type AuditEventType =
 	| 'membership_removed'
 	| 'mfa_challenge'
 	| 'mfa_challenge_failed'
+	| 'mfa_backup_codes_replaced'
 	| 'mfa_enrolled'
 	| 'oauth_login'
 	| 'oauth_mfa_required'
@@ -69,6 +70,7 @@ export const AUDIT_EVENT_TYPES: readonly AuditEventType[] = [
 	'membership_removed',
 	'mfa_challenge',
 	'mfa_challenge_failed',
+	'mfa_backup_codes_replaced',
 	'mfa_enrolled',
 	'oauth_login',
 	'oauth_mfa_required',

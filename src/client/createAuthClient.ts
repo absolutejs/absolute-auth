@@ -242,6 +242,10 @@ export const createAuthClient = ({
 				),
 			disable: () =>
 				del<{ status: 'disabled' }>(resolvedRoutes.mfaManagement),
+			replaceBackupCodes: () =>
+				post<{ backupCodes: string[] }>(
+					`${resolvedRoutes.mfaManagement}/backup-codes`
+				),
 			setup: () =>
 				post<{ secret: string; uri: string }>(resolvedRoutes.mfaSetup),
 			status: () =>

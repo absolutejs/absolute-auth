@@ -67,6 +67,10 @@ export type MfaConfig<UserType> = {
 		user: UserType;
 		userSessionId: UserSessionId;
 	}) => void | Promise<void>;
+	/** Someone replaced their recovery codes. The earlier ones stopped working. */
+	onBackupCodesReplaced?: (context: {
+		userId: string;
+	}) => void | Promise<void>;
 	onMfaEnrolled?: (context: { userId: string }) => void | Promise<void>;
 	// Out-of-band SMS sender (e.g. Twilio). Required for the SMS factor to be usable — the
 	// package never imports an SMS provider; the consumer owns delivery. The plaintext code
