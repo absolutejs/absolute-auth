@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "A silent request (prompt=none) that needs your consent page now answers the app with consent_required. It used to be sent to the page, which a silent request cannot show"
+				}
+			],
+			"date": "2026-12-31",
+			"version": "0.128.1"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "onBackupCodesReplaced and the audit event mfa_backup_codes_replaced tell you when someone replaced their recovery codes",
 					"symbols": [

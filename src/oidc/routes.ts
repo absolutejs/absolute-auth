@@ -1118,6 +1118,9 @@ export const oidcProviderRoutes = <UserType>(
 							user: userSession.user
 						})) === true
 					) {
+						// No page may be shown for a silent request.
+						if (wantsSilent)
+							return errorRedirect('consent_required');
 						const consentTarget = new URL(
 							config.consentUrl,
 							issuer
