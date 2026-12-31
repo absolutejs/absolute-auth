@@ -1,5 +1,5 @@
 import { neon } from '@neondatabase/serverless';
-import { eq, isNull, lt, or } from 'drizzle-orm';
+import { eq, isNull, lt, or, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/neon-http';
 import type { AnyPgDatabase } from '../stores/postgres';
 import {
@@ -244,6 +244,20 @@ export const createPostgresAuthSessionStore = <
 
 			return rows.map((row) => row.id).filter(isUserSessionId);
 		},
+		listSubjectSessions: async (subject) => {
+			const rows = await db
+				.select()
+				.from(authSessionsTable)
+				.where(
+					sql`${authSessionsTable.oauth_subject_json} #>> '{}' = ${subject}`
+				);
+
+			return rows.flatMap((row) =>
+				isUserSessionId(row.id)
+					? [{ id: row.id, session: toSessionData(row, decodeUser) }]
+					: []
+			);
+		},
 		listUnregisteredSessionIds: async () => {
 			const rows = await db
 				.select({ id: authUnregisteredSessionsTable.id })
@@ -255,6 +269,13 @@ export const createPostgresAuthSessionStore = <
 			await db
 				.delete(authSessionsTable)
 				.where(eq(authSessionsTable.id, id));
+		},
+		removeSubjectUnregisteredSessions: async (subject) => {
+			await db
+				.delete(authUnregisteredSessionsTable)
+				.where(
+					sql`${authUnregisteredSessionsTable.oauth_subject_json} #>> '{}' = ${subject}`
+				);
 		},
 		removeUnregisteredSession: async (id) => {
 			await db
