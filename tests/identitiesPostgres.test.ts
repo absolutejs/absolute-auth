@@ -58,7 +58,7 @@ postgresTest(
 					})
 				).status
 			).toBe('already_linked');
-			expect(
+			await expect(
 				identities.linkIdentity({
 					provider: 'google',
 					providerSubject: 'g1',
@@ -69,7 +69,7 @@ postgresTest(
 			await sql.unsafe(
 				`INSERT INTO auth_identities (id, auth_provider, provider_subject, user_sub) VALUES ('legacy-id', 'github', 'gh1', 'carol')`
 			);
-			expect(
+			await expect(
 				identities.linkIdentity({
 					provider: 'github',
 					providerSubject: 'gh1',
