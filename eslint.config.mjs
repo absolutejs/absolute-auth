@@ -253,6 +253,7 @@ export default defineConfig([
 	},
 	{
 		files: [
+			'tests/backchannelLogout.test.ts',
 			'tests/identitiesPostgres.test.ts',
 			'tests/linkedAccounts.test.ts',
 			'tests/migrations.test.ts',

@@ -19,6 +19,8 @@ import { signJwt, signingVerificationKeys, verifyJwtWithKeys } from './keys';
 import type { OidcProviderConfig } from './config';
 import type { LogoutDelivery, OAuthClient } from './types';
 
+/** What the specification recommends, so a token that leaks is of no use for long. */
+const LOGOUT_TOKEN_TTL_MS = 120_000;
 const BACKCHANNEL_LOGOUT_EVENT =
 	'http://schemas.openid.net/event/backchannel-logout';
 
@@ -36,6 +38,7 @@ const buildLogoutClaims = ({
 }) => ({
 	aud: clientId,
 	events: { [BACKCHANNEL_LOGOUT_EVENT]: {} },
+	exp: Math.floor((now + LOGOUT_TOKEN_TTL_MS) / MILLISECONDS_IN_A_SECOND),
 	iat: Math.floor(now / MILLISECONDS_IN_A_SECOND),
 	iss: issuer,
 	jti: crypto.randomUUID(),
@@ -119,13 +122,14 @@ export const mintLogoutToken = async <UserType>({
 	sub
 }: {
 	clientId: string;
-	config: OidcProviderConfig<UserType>;
+	config: Pick<OidcProviderConfig<UserType>, 'issuer' | 'signingKey'>;
 	now?: number;
 	sub: string;
 }) =>
 	signJwt(
 		buildLogoutClaims({ clientId, issuer: config.issuer, now, sub }),
-		config.signingKey
+		config.signingKey,
+		'logout+jwt'
 	);
 
 const postLogoutToken = async ({

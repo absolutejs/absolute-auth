@@ -35,6 +35,13 @@ export type AuthSessionStore<UserType> = {
 	listUserSessions?: (
 		userId: string
 	) => Promise<{ id: UserSessionId; session: SessionData<UserType> }[]>;
+	/** The sessions of one account at a provider (`oauthSubject`), read directly, for when
+	 *  the provider signs someone out. Without it they are found by reading every session. */
+	listSubjectSessions?: (
+		subject: string
+	) => Promise<{ id: UserSessionId; session: SessionData<UserType> }[]>;
+	/** Same, for sign-ins that aren't finished. */
+	removeSubjectUnregisteredSessions?: (subject: string) => Promise<void>;
 	listSessionIds?: () => Promise<UserSessionId[]>;
 	listUnregisteredSessionIds?: () => Promise<UserSessionId[]>;
 	/**

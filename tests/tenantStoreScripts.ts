@@ -67,6 +67,7 @@ const NOW = Date.now();
 const LATER = NOW + 3_600_000;
 const PAST = NOW - 3_600_000;
 const USER = 'user-1';
+const SUBJECT = 'subject-1';
 const EMAIL = 'same@example.com';
 const LIVE = '11111111-1111-4111-8111-111111111111';
 const EXPIRED = '22222222-2222-4222-8222-222222222222';
@@ -1131,11 +1132,19 @@ export const storeScripts: Record<string, StoreScript> = {
 				const expiresAt = id === LIVE ? LATER : PAST;
 
 				return [
-					['setSession', id, { expiresAt, user: { mark } }],
+					[
+						'setSession',
+						id,
+						{ expiresAt, oauthSubject: SUBJECT, user: { mark } }
+					],
 					[
 						'setUnregisteredSession',
 						id,
-						{ expiresAt, sessionInformation: { mark } }
+						{
+							expiresAt,
+							oauthSubject: SUBJECT,
+							sessionInformation: { mark }
+						}
 					]
 				];
 			}),
@@ -1143,6 +1152,7 @@ export const storeScripts: Record<string, StoreScript> = {
 			['getSession', LIVE],
 			['getUnregisteredSession', LIVE],
 			['listUserSessions', USER],
+			['listSubjectSessions', SUBJECT],
 			['listSessionIds'],
 			['listUnregisteredSessionIds'],
 			['deleteExpired'],
@@ -1154,6 +1164,8 @@ export const storeScripts: Record<string, StoreScript> = {
 			],
 			['getSession', LIVE],
 			['removeSession', LIVE],
+			['removeSubjectUnregisteredSessions', SUBJECT],
+			['listUnregisteredSessionIds'],
 			['removeUnregisteredSession', LIVE],
 			['listSessionIds']
 		]

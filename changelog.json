@@ -5,6 +5,34 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Apps that sign people in with absolutejs are told when someone is suspended there, and end that person's sessions. It works by itself at /oauth2/backchannel-logout (backchannelLogoutRoute changes the address) and accepts only notices signed by the sign-in you configured",
+					"symbols": [
+						"AuthConfig",
+						"AuthSettings"
+					]
+				},
+				{
+					"kind": "changed",
+					"summary": "Back-channel logout tokens end after 2 minutes and are typed logout+jwt, as the specification asks. Mint a new one to send a failed notice again. mintLogoutToken is called the same way as before",
+					"symbols": [
+						"mintLogoutToken"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "Session stores can offer listSubjectSessions and removeSubjectUnregisteredSessions to find one provider account's sessions directly. The Postgres store does; others are read through",
+					"symbols": [
+						"AuthSessionStore"
+					]
+				}
+			],
+			"date": "2026-12-31",
+			"version": "0.126.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "People can sign in with LinkedIn, Slack, Twitch, Yahoo, LINE, Okta, Auth0 and every other OIDC provider whose profile calls the id something other than sub; TikTok, Amazon Cognito, Keycloak and Polar Flow reach the right addresses (citra 0.32.5)"
 				},

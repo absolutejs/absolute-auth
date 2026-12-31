@@ -52,6 +52,10 @@ import { refresh } from './routes/refresh';
 import { revoke } from './routes/revoke';
 import { sessionRoutes } from './routes/sessions';
 import { identityRoutes } from './identities/routes';
+import {
+	backchannelLogout,
+	readLogoutIssuers
+} from './routes/backchannelLogout';
 import { signout } from './routes/signout';
 import { userStatus } from './routes/userStatus';
 import { scimRoutes } from './scim/routes';
@@ -130,6 +134,7 @@ const buildAuthApplications = async <UserType>(input: AuthConfig<UserType>) => {
 		callbackRoute,
 		profileRoute,
 		signoutRoute,
+		backchannelLogoutRoute,
 		statusRoute,
 		refreshRoute,
 		revokeRoute,
@@ -456,6 +461,7 @@ const buildAuthApplications = async <UserType>(input: AuthConfig<UserType>) => {
 			: sso;
 
 	const pluginSeed = pluginDependencySeed(input);
+	const logoutIssuers = readLogoutIssuers(providersConfiguration);
 	const coreRoutes = new Elysia({
 		name: '@absolutejs/auth/core-routes',
 		seed: pluginSeed
@@ -472,6 +478,15 @@ const buildAuthApplications = async <UserType>(input: AuthConfig<UserType>) => {
 			onSignOut: auditedOnSignOut,
 			signoutRoute
 		}),
+		logoutIssuers.length > 0
+			? backchannelLogout<UserType>({
+					authSessionStore,
+					backchannelLogoutRoute,
+					emit: auditEmit,
+					getUserId: audit?.getUserId,
+					issuers: logoutIssuers
+				})
+			: new Elysia(),
 		revoke({
 			authSessionStore,
 			clientProviders,

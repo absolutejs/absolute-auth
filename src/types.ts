@@ -491,6 +491,10 @@ export type AuthConfig<UserType> = {
 	refreshRoute?: RouteString;
 	revokeRoute?: RouteString;
 	signoutRoute?: RouteString;
+	/** Where an AbsoluteJS sign-in (`absolutejs`) says that someone was signed out or
+	 *  suspended there, which ends their sessions here. Defaults to
+	 *  `/oauth2/backchannel-logout`. */
+	backchannelLogoutRoute?: RouteString;
 	statusRoute?: RouteString;
 	/** How often this instance sweeps expired sessions. `false` leaves it to the host,
 	 *  which one process serving many tenants needs: one sweep, not one per tenant. */
@@ -640,6 +644,7 @@ export type AuthConfig<UserType> = {
 export type AuthSettings = Pick<
 	AuthConfig<unknown>,
 	| 'authorizeRoute'
+	| 'backchannelLogoutRoute'
 	| 'callbackRoute'
 	| 'cleanupIntervalMs'
 	| 'maxSessions'
