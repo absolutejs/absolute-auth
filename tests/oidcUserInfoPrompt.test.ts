@@ -23,9 +23,11 @@ const HTTP_FOUND = 302;
 
 const buildApp = async ({
 	authenticatedAtOffsetMs = 0,
-	getUserInfo
+	getUserInfo,
+	needsConsent
 }: {
 	authenticatedAtOffsetMs?: number;
+	needsConsent?: () => boolean;
 	getUserInfo?: (sub: string) => Promise<Record<string, unknown> | undefined>;
 } = {}) => {
 	const authSessionStore = createInMemoryAuthSessionStore<TestUser>();
@@ -41,9 +43,11 @@ const buildApp = async ({
 					scopes: ['openid', 'profile']
 				}
 			]),
+			consentUrl: `${ISSUER}/consent`,
 			getUserInfo,
 			issuer: ISSUER,
 			loginUrl: 'https://idp.example/signin',
+			needsConsent,
 			refreshTokenStore: createInMemoryOidcRefreshTokenStore(),
 			signingKey: await generateSigningKey(),
 			getClaims: (user) => ({ email: user.email }),
@@ -299,6 +303,19 @@ describe('OIDC provider — prompt + max_age + id_token_hint', () => {
 		expect(response.headers.get('location') ?? '').toContain(
 			'error=interaction_required'
 		);
+	});
+
+	test('the consent page comes before a code, and prompt=none is told no instead', async () => {
+		const app = await buildApp({ needsConsent: () => true });
+		const shown = await getCode(app);
+		expect(shown.headers.get('location')).toStartWith(
+			`${ISSUER}/consent?return_to=`
+		);
+		const silent = await getCode(app, { prompt: 'none' });
+		const location = silent.headers.get('location') ?? '';
+		expect(location).toStartWith(REDIRECT_URI);
+		expect(location).toContain('error=consent_required');
+		expect(location).not.toContain('code=');
 	});
 
 	test('id_token_hint pointing at a different user → re-auth', async () => {
