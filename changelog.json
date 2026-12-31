@@ -5,6 +5,23 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "People can sign in with LinkedIn, Slack, Twitch, Yahoo, LINE, Okta, Auth0 and every other OIDC provider whose profile calls the id something other than sub; TikTok, Amazon Cognito, Keycloak and Polar Flow reach the right addresses (citra 0.32.5)"
+				},
+				{
+					"kind": "changed",
+					"summary": "buildClientProviders returns citra 0.32.5's settings for TikTok, Amazon Cognito, Keycloak and Polar Flow. It is called the same way as before",
+					"symbols": [
+						"buildClientProviders"
+					]
+				}
+			],
+			"date": "2026-12-31",
+			"version": "0.125.1"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Audit: company sign-ins (sso_login, and the new sso_login_failed with its reason) and directory changes (scim_provision) are recorded, with the person and the company. They were in the list of events but never emitted.",
 					"symbols": [
